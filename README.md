@@ -1,20 +1,14 @@
 ﻿# Happy-new-year-Ebriwan
 
-Interactive front-end New Year entry built for the **Claude Pro Giveaway (Online Paputok Edition)**.
+Interactive front-end New Year entry for the **Claude Pro Giveaway (Online Paputok Edition)**.
 
 ## What It Is
-A zero-backend web experience combining a 2D-in-3D stickman street scene with a **Facebook Live-style phone zoom**. Tap to light the fountain, watch the lighter stickman sprint clear of the sparks, pan to the filmer, and zoom into a live-style phone feed where viewers drop reactions and comments alongside your clip (`assets/video_1.mp4`).
+A zero-backend web experience combining a 2D-in-3D Rick-Clips-style street diorama with a **Facebook Live phone zoom**. Tap to light the fountain, watch the stickman sprint away from the sparks, pan to the filmer, and zoom into a live feed playing `assets/video_1.mp4` with floating reactions and comments.
 
 ## Why I Created It
-- **Giveaway entry:** Built to showcase creative choreography, audio/visual polish, and interactive UI without relying on a server.
-- **Craft over templates:** Pairs minimalist ink-line stickmen and 3D-shaded street depth with responsive controls, Web Audio synthesis, and a live chat/reaction layer.
-
-## Controls
-- **Tap / Sindihan:** Ignites the fountain and starts the sprint-to-pan sequence.
-- **Reaction buttons (🔥, 😂, ❤️, 🤯):** Burst floating reactions across the Facebook Live overlay.
-- **Mode toggle:** Switch between your local video (`assets/video_1.mp4`) and the synthesized Pacman-style parody fallback.
-- **Mute / Replay:** Toggle audio or restart the sequence.
+- **Giveaway submission:** Shows interactive canvas choreography, audio continuity, and a responsive live-stream UI in pure front-end code.
+- **Craft over templates:** Keeps the viewport locked to `100dvh` so the phone frame, reactions, and comment composer never clip.
 
 ## Setup
-1. Place your clip at `assets/video_1.mp4` (optional; falls back cleanly if absent).
-2. Open `index.html` via a local static server or deploy with GitHub Pages (`main` / root).
+1. Copy your video into `assets/video_1.mp4`.
+2. Serve locally or publish via GitHub Pages (`main` / root).

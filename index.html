@@ -3,42 +3,43 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Happy-new-year-Ebriwan — Live Fountain Feed</title>
+  <title>Happy New Year Ebriwan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="title-group">
-      <span class="live-pill">LIVE</span>
-      <span class="repo-name">Happy-new-year-Ebriwan</span>
-    </div>
-    <div class="controls">
-      <button id="modeBtn" class="btn" type="button">Video</button>
-      <button id="muteBtn" class="btn" type="button">Sound On</button>
-    </div>
-  </header>
-
   <main class="viewport">
     <canvas id="stage"></canvas>
 
-    <div id="startOverlay" class="start-overlay">
-      <button id="lightBtn" class="cta" type="button">Tap to light fuse</button>
-    </div>
+    <section id="heroOverlay" class="hero-overlay">
+      <div class="hero-top">
+        <h1 class="hero-title">Happy New Year Ebriwan</h1>
+        <button id="putukanBtn" class="cta" type="button">Putukan mo na</button>
+      </div>
+      <p class="hero-quote">New year, same me… but with Claude Pro.</p>
+    </section>
 
     <section id="livePhone" class="live-phone hidden" aria-label="Facebook Live phone feed">
       <div class="phone-bezel">
         <div class="phone-header">
-          <span class="live-dot">LIVE</span>
+          <span class="live-dot" id="liveBadge">LIVE</span>
           <span class="viewer-count" id="viewerCount">1.4K watching</span>
+          <button id="playPauseBtn" class="mini-btn" type="button" title="Space or Click Video">Pause</button>
           <button id="unmuteBtn" class="mini-btn" type="button">Unmute</button>
           <button id="replayBtn" class="mini-btn" type="button">Replay</button>
         </div>
 
-        <div class="screen">
-          <video id="clipVideo" src="assets/video_1.mp4" playsinline loop preload="auto"></video>
-          <canvas id="pacmanFallback" class="hidden"></canvas>
+        <div class="screen" id="videoScreen" title="Click or press Space to Pause/Play">
+          <video id="clipVideo" src="assets/video_1.mp4" playsinline preload="auto"></video>
+          <div id="pauseBadge" class="pause-badge hidden">Paused (Space / Click)</div>
+          <div id="liveEndedOverlay" class="live-ended hidden">
+            <p class="ended-tag">LIVE ENDED</p>
+            <p class="ended-copy">New year, same me… but with Claude Pro.</p>
+            <button id="endedReplayBtn" class="cta small-cta" type="button">Watch Again</button>
+          </div>
           <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
-
           <div class="comment-stream" id="commentStream"></div>
         </div>
 
