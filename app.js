@@ -2,7 +2,7 @@
 const stage = $("stage"), ctx = stage.getContext("2d", { alpha: false });
 const hero = $("heroOverlay"), phone = $("livePhone"), badge = $("liveBadge"), video = $("clipVideo");
 const pauseBadge = $("pauseBadge"), endScreen = $("liveEndedOverlay"), endBtn = $("endedReplayBtn");
-const playBtn = $("playPauseBtn"), muteBtn = $("unmuteBtn");
+const playBtn = $("playPauseBtn"), muteBtn = $("unmuteBtn"), soundBtn = $("soundToggleBtn");
 const reactions = $("reactionLayer"), comments = $("commentStream"), input = $("commentInput");
 
 const TAU = Math.PI * 2;
@@ -17,7 +17,7 @@ const color = () => (Math.random() * WHITE) | 0;
 
 let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, blocked = false, buffering = false, muted = false;
 let shake = 0, flash = 0, rocketIn = 0.2, crackleIn = 0, puffIn = 0, feedIn = 0, feedIdx = 0, viewers = 1420;
-let rim = 1, rimLevel = 0, playToken = 0;
+let rim = 1, rimLevel = 0, playToken = 0, trafficBoost = 1;
 
 /* ---------- cached sprites and scenery ---------- */
 function sprite(w, h, paint) {
@@ -62,7 +62,6 @@ function paintScene(g) {
   g.fillStyle = "#0a1030"; g.beginPath(); g.arc(W * 0.83 + 7, H * 0.13 - 4, 12, 0, TAU); g.fill();
 
   rimPath = new Path2D();
-  // two hazy city layers for depth, with tanks and aerials on the roofs
   for (const [fill, base, vary, width] of [["#2a2b57", 0.2, 0.012, 58], ["#161a3a", 0.12, 0.01, 74]]) {
     g.fillStyle = g.strokeStyle = fill;
     g.lineWidth = 2;
@@ -167,6 +166,11 @@ function syncVolume() {
   video.muted = muted;
   video.volume = 0.85;
   muteBtn.textContent = muted ? "Unmute" : "Mute";
+  if (soundBtn) {
+    soundBtn.textContent = muted ? "Sound: OFF" : "Sound: ON";
+    soundBtn.classList.toggle("muted", muted);
+    soundBtn.setAttribute("aria-pressed", String(muted));
+  }
   if (bus) bus.gain.value = muted ? 0 : phase === "live" ? 0.55 : 0.9;
 }
 function voice(src, out, vol, dur, at) {
@@ -201,13 +205,14 @@ function sfx(kind) {
     else if (kind === "boom") { tone("sine", 160, 42, 0.75, 0.5); noise("lowpass", 1100, 0.5, 0.55); }
     else if (kind === "squeak") tone("triangle", 280, 1100, 0.3, 0.2);
     else if (kind === "whoosh") noise("bandpass", 900, 0.45, 0.5);
+    else if (kind === "pop") tone("sine", 620, 210, 0.08, 0.08);
     else for (let i = 0; i < 3; i++) noise("highpass", rand(2500, 5000), rand(0.2, 0.45), 0.03, i * rand(0.02, 0.05));
   } catch {}
 }
 
 /* ---------- fireworks: fixed pools, no per-frame array churn ---------- */
 const MAX = 1100, sparks = Array.from({ length: MAX }, () => ({ life: 0 }));
-const rockets = [], glows = [], puffs = [];
+const rockets = [], glows = [], puffs = [], pellets = [];
 let head = 0, glowHead = 0, puffHead = 0;
 function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, split = false) {
   const p = sparks[head];
@@ -259,7 +264,6 @@ function drawFireworks() {
     path(ctx, [[r.x - r.vx * 0.1, r.y - r.vy * 0.1], [r.x, r.y]]); ctx.stroke();
     ctx.fillRect(r.x - 2.5, r.y - 5, 5, 9);
   }
-  // one stroke per colour and brightness level, instead of one per spark
   const paths = [];
   for (const p of sparks) {
     if (p.life <= 0) continue;
@@ -276,6 +280,124 @@ function drawFireworks() {
   });
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
+}
+
+/* ---------- idle road traffic & stickman crowd ---------- */
+const vehicles = [
+  { kind: "truck", lane: 0.92, x: -240, dir: 1, baseSpeed: 135, color: "#f97316" },
+  { kind: "tricycle", lane: 0.72, x: 1180, dir: -1, baseSpeed: 115, color: "#38bdf8" },
+  { kind: "ebike", lane: 0.54, x: -120, dir: 1, baseSpeed: 98, color: "#a3e635" },
+  { kind: "single", lane: 0.35, x: 1360, dir: -1, baseSpeed: 165, color: "#f43f5e" }
+];
+const walkers = [
+  { x: 0.16, dir: 1, speed: 44, shirt: "#bef264", shooter: false, shootCd: 0 },
+  { x: 0.34, dir: -1, speed: 38, shirt: "#f472b6", shooter: false, shootCd: 0 },
+  { x: 0.62, dir: 1, speed: 48, shirt: "#facc15", shooter: true, shootCd: 0.8 },
+  { x: 0.82, dir: -1, speed: 42, shirt: "#60a5fa", shooter: false, shootCd: 0 }
+];
+function updateTraffic(dt) {
+  const targetBoost = phase === "idle" ? 1 : 2.55;
+  trafficBoost = lerp(trafficBoost, targetBoost, 1 - Math.exp(-3.5 * dt));
+  const roadTop = L.gy + 8, roadSpan = Math.max(36, (H - L.gy) * 0.76);
+
+  for (const v of vehicles) {
+    v.x += v.dir * v.baseSpeed * trafficBoost * dt;
+    const pad = v.kind === "truck" ? 220 : 120;
+    if (v.dir > 0 && v.x > W + pad) v.x = -pad;
+    if (v.dir < 0 && v.x < -pad) v.x = W + pad;
+    v.y = roadTop + roadSpan * v.lane;
+  }
+
+  for (const w of walkers) {
+    const panic = phase === "idle" ? 1 : 3.2;
+    w.x += (w.dir * w.speed * panic * dt) / Math.max(400, W);
+    if (w.x > 1.08) w.x = -0.08;
+    if (w.x < -0.08) w.x = 1.08;
+    w.phase = (w.phase || 0) + dt * (phase === "idle" ? 10 : 24);
+    if (phase === "idle" && w.shooter) {
+      w.shootCd -= dt;
+      if (w.shootCd <= 0) {
+        w.shootCd = rand(0.95, 1.75);
+        const px = w.x * W + w.dir * 26 * L.s;
+        const py = L.gy - 66 * L.s;
+        pellets.push({ x: px, y: py, vx: w.dir * 380, vy: rand(-35, 10), life: 1.1 });
+        sfx("pop");
+      }
+    }
+  }
+
+  for (let i = pellets.length - 1; i >= 0; i--) {
+    const p = pellets[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt;
+    if (p.life <= 0 || p.x < -40 || p.x > W + 40) pellets.splice(i, 1);
+  }
+}
+function drawWheel(x, y, r, color = "#0f172a") {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = "#cbd5e1"; ctx.stroke();
+}
+function drawVehicles() {
+  const s = clamp(L.s * 0.86, 0.65, 1.15);
+  for (const v of vehicles) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.scale(s * v.dir, s);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3;
+    if (v.kind === "truck") {
+      ctx.fillStyle = "#334155"; ctx.fillRect(-92, -46, 62, 34); ctx.strokeRect(-92, -46, 62, 34);
+      ctx.fillStyle = v.color; ctx.fillRect(-28, -36, 42, 24); ctx.strokeRect(-28, -36, 42, 24);
+      ctx.fillStyle = "#bae6fd"; ctx.fillRect(-10, -32, 16, 10);
+      drawWheel(-72, -10, 10); drawWheel(-44, -10, 10); drawWheel(2, -10, 10);
+    } else if (v.kind === "tricycle") {
+      ctx.fillStyle = v.color; path(ctx, [[-34, -14], [-34, -40], [0, -40], [10, -14]], true); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(-26, -34, 22, 12);
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(10, -28, 22, 14); ctx.strokeRect(10, -28, 22, 14);
+      drawWheel(-22, -10, 8.5); drawWheel(24, -10, 8.5);
+    } else if (v.kind === "ebike") {
+      ctx.fillStyle = v.color; path(ctx, [[-24, -14], [-14, -28], [16, -28], [26, -14]], true); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 3; path(ctx, [[12, -28], [20, -44], [28, -44]]); ctx.stroke();
+      drawWheel(-16, -10, 8); drawWheel(20, -10, 8);
+    } else {
+      ctx.fillStyle = v.color; path(ctx, [[-26, -15], [-4, -30], [18, -24], [30, -14]], true); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 3; path(ctx, [[14, -25], [22, -42]]); ctx.stroke();
+      drawWheel(-18, -10, 9); drawWheel(22, -10, 9);
+    }
+    if (trafficBoost > 1.45) {
+      ctx.strokeStyle = "rgba(255,245,190,.65)"; ctx.lineWidth = 2;
+      path(ctx, [[-44, -24], [-78, -24]]); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+function drawWalkersAndPellets() {
+  const s = clamp(L.s * 0.72, 0.55, 1.0);
+  const y = L.gy + 4;
+  for (const w of walkers) {
+    const x = w.x * W;
+    const stride = Math.sin(w.phase || 0) * 10;
+    const panic = phase !== "idle";
+    person(x, y, s, {
+      f: w.dir,
+      shirt: w.shirt,
+      face: panic ? "shock" : "calm",
+      lean: panic ? 18 : 4,
+      hop: panic ? Math.abs(Math.sin(w.phase || 0)) * 8 : 0,
+      legs: [[[-6 + stride, -18], [-10 + stride, 0]], [[6 - stride, -18], [10 - stride, 0]]],
+      armB: [[-10, -48], [-16 - stride * 0.4, -36]],
+      armF: w.shooter && !panic ? [[16, -54], [34, -56]] : [[14, -48], [22 + stride * 0.4, -38]],
+      prop: w.shooter && !panic ? ([px, py]) => {
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(px - 2, py - 4, 16, 6);
+        ctx.fillStyle = "#facc15"; ctx.fillRect(px + 12, py - 3, 5, 4);
+      } : null
+    });
+    if (panic) shout("TAKBO!", x, y - 92 * s, 20 * s, "#bef264", 1, Math.sin((w.phase || 0) * 0.5) * 0.08);
+  }
+  ctx.fillStyle = "#fde047";
+  for (const p of pellets) {
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, TAU); ctx.fill();
+  }
 }
 
 /* ---------- stick people (posed facing right, mirrored with f) ---------- */
@@ -392,7 +514,7 @@ function playVideo() {
   video.play()?.catch((err) => {
     if (token !== playToken || phase !== "live") return;
     if (video.error) return finish(true);
-    if (err.name !== "NotAllowedError") return; // AbortError: a newer call replaced this one
+    if (err.name !== "NotAllowedError") return;
     if (!muted) { muted = true; syncVolume(); playVideo(); }
     else { blocked = true; updatePlayUI(); }
   });
@@ -442,7 +564,6 @@ function startPutukan() {
   unlockAudio();
   go("windup");
   syncVolume();
-  // play and pause inside the tap so the browser allows sound later; no load(), so the buffer is kept
   video.play()?.catch(() => {});
   video.pause();
   hero.classList.add("hidden");
@@ -467,7 +588,8 @@ function reset() {
   phone.classList.remove("open");
   phone.classList.add("hidden");
   hero.classList.remove("hidden");
-  puffs.length = puffHead = 0;
+  puffs.length = puffHead = pellets.length = 0;
+  trafficBoost = 1;
   shake = flash = crackleIn = 0;
   Object.assign(cam, { x: W / 2, y: H / 2, z: 1 });
   syncVolume();
@@ -517,6 +639,7 @@ $("videoScreen").addEventListener("click", (e) => { if (!e.target.closest("butto
 playBtn.addEventListener("click", () => (ended ? startFeed() : togglePlay()));
 const toggleMute = () => { muted = !muted; syncVolume(); };
 muteBtn.addEventListener("click", toggleMute);
+soundBtn?.addEventListener("click", () => { unlockAudio(); toggleMute(); });
 $("replayBtn").addEventListener("click", reset);
 endBtn.addEventListener("click", () => { if (video.error) video.load(); startFeed(); });
 $("sendCommentBtn").addEventListener("click", send);
@@ -538,7 +661,6 @@ video.addEventListener("playing", () => { buffering = blocked = userPaused = fal
 video.addEventListener("waiting", () => { buffering = true; updatePlayUI(); });
 video.addEventListener("canplay", () => { buffering = false; updatePlayUI(); });
 video.addEventListener("pause", () => {
-  // a pause the person did not ask for: offer a tap, never auto-retry
   if (phase === "live" && !ended && !userPaused && video.paused && !video.ended) blocked = true;
   updatePlayUI();
 });
@@ -550,6 +672,8 @@ function update(dt) {
   clock += dt;
   t += dt;
   const { s, gy, fx, cx } = L;
+  updateTraffic(dt);
+
   if ((rocketIn -= dt) <= 0) {
     rocketIn = phase === "idle" ? rand(0.75, 1.4) : phase === "live" ? rand(1.4, 2.4) : rand(0.35, 0.65);
     launch();
@@ -599,7 +723,6 @@ function update(dt) {
   }
 
   if (phase === "pan") {
-    // ease-in-out-back: pull away, then whip into the filmer's phone
     const p = clamp(t / 0.85, 0, 1), c = 3.6;
     const e = p < 0.5 ? (4 * p * p * ((c + 1) * 2 * p - c)) / 2 : ((2 * p - 2) ** 2 * ((c + 1) * (2 * p - 2) + c) + 2) / 2;
     cam.x = lerp(from.x, cx - 32 * s, calm ? 0 : e);
@@ -660,6 +783,8 @@ function draw() {
   ctx.strokeStyle = "#04050b"; ctx.lineWidth = 4; ctx.stroke();
   ctx.fillStyle = "#ffd45c"; ctx.fillRect(-12, -19, 24, 9);
   ctx.restore();
+  drawVehicles();
+  drawWalkersAndPellets();
   drawCast();
   for (const p of puffs) {
     if (p.life <= 0) continue;
@@ -687,7 +812,7 @@ function draw() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  if (phase === "live" && now - last < 30) return; // the sky sits behind the phone: 30 fps is enough
+  if (phase === "live" && now - last < 30) return;
   const dt = clamp((now - last) / 1000, 0, 0.05);
   last = now;
   update(dt);
