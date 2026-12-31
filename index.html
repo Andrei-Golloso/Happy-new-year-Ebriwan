@@ -37,7 +37,8 @@
           <video id="clipVideo" src="assets/video_1.mp4" playsinline preload="auto" disablepictureinpicture></video>
           <div id="pauseBadge" class="pause-badge hidden">❚❚ Paused<small>Tap or press Space</small></div>
           <div id="liveEndedOverlay" class="live-ended hidden">
-            <p class="ended-tag">LIVE ENDED</p>
+            <p class="ended-tag" id="endedTag">LIVE ENDED</p>
+            <p id="errorNote" class="error-note hidden">Check that assets/video_1.mp4 is the real video, not a Git LFS pointer.</p>
             <button id="endedReplayBtn" class="cta small-cta" type="button">Watch Again</button>
           </div>
           <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
