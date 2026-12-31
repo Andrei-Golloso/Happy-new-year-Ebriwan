@@ -256,3 +256,8 @@ html, body {
 @keyframes fade-in { from { opacity: 0; } }
 .error-note { font-size: 12px; color: var(--muted); max-width: 30ch; }
 .floating-emoji { will-change: transform, opacity; }
+/* reactions float from JS (Web Animations), so they still show with reduced motion and after the live ends */
+.reaction-layer { z-index: 6; }
+.floating-emoji { animation: none !important; bottom: 8px; margin-left: -14px; font-size: 28px; }
+.react-btn { touch-action: manipulation; }
+.hero-sub { max-width: 34ch; margin: 2px auto 14px; padding: 0 8px; text-align: center; text-wrap: balance; font-size: clamp(14px, 2.4vh, 19px); font-weight: 700; line-height: 1.4; color: #ffe29a; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
