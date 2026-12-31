@@ -1,296 +1,313 @@
-﻿const canvas = document.getElementById("scene");
-const ctx = canvas.getContext("2d");
+﻿const stage = document.getElementById("stage");
+const ctx = stage.getContext("2d");
 
-const promptOverlay = document.getElementById("promptOverlay");
-const igniteBtn = document.getElementById("igniteBtn");
-const phoneZoom = document.getElementById("phoneZoom");
-const memeVideo = document.getElementById("memeVideo");
-const pacmanCanvas = document.getElementById("pacmanCanvas");
+const startOverlay = document.getElementById("startOverlay");
+const lightBtn = document.getElementById("lightBtn");
+const livePhone = document.getElementById("livePhone");
+const clipVideo = document.getElementById("clipVideo");
+const pacmanCanvas = document.getElementById("pacmanFallback");
 const pCtx = pacmanCanvas.getContext("2d");
-const videoFallback = document.getElementById("videoFallback");
-const switchPacmanFallback = document.getElementById("switchPacmanFallback");
-const unmuteVideoBtn = document.getElementById("unmuteVideoBtn");
-const replayBtn = document.getElementById("replayBtn");
+const reactionLayer = document.getElementById("reactionLayer");
+const commentStream = document.getElementById("commentStream");
+const commentInput = document.getElementById("commentInput");
+const sendCommentBtn = document.getElementById("sendCommentBtn");
 const modeBtn = document.getElementById("modeBtn");
 const muteBtn = document.getElementById("muteBtn");
-const statusText = document.getElementById("statusText");
+const unmuteBtn = document.getElementById("unmuteBtn");
+const replayBtn = document.getElementById("replayBtn");
+const viewerCount = document.getElementById("viewerCount");
 
 let W = 0, H = 0;
 function resize() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
+  W = stage.width = window.innerWidth;
+  H = stage.height = window.innerHeight;
 }
 window.addEventListener("resize", resize);
 resize();
 
 let muted = false;
+let mode = "video";
+let videoError = false;
 let audioCtx = null;
-let phoneMode = "video";
-let videoMissing = false;
+let commentTimer = null;
+let viewers = 1420;
 
-memeVideo.addEventListener("error", () => {
-  videoMissing = true;
-});
+clipVideo.addEventListener("error", () => { videoError = true; });
 
 function ensureAudio() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume();
-  }
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
 }
 
-function playFuseAndFountainSFX() {
+function playFountainSound() {
   if (muted) return;
   ensureAudio();
   const now = audioCtx.currentTime;
+  const len = audioCtx.sampleRate * 3.2;
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (Math.random() > 0.65 ? 1 : 0.2);
 
-  const bufferSize = audioCtx.sampleRate * 3.8;
-  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * (Math.random() > 0.7 ? 1 : 0.25);
-  }
-  const noise = audioCtx.createBufferSource();
-  noise.buffer = buffer;
-
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
   const filter = audioCtx.createBiquadFilter();
   filter.type = "bandpass";
-  filter.frequency.setValueAtTime(1400, now);
-  filter.frequency.linearRampToValueAtTime(3200, now + 1.5);
+  filter.frequency.setValueAtTime(1600, now);
+  filter.frequency.exponentialRampToValueAtTime(3600, now + 1.8);
 
   const gain = audioCtx.createGain();
-  gain.gain.setValueAtTime(0.01, now);
-  gain.gain.linearRampToValueAtTime(0.24, now + 0.5);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 3.8);
+  gain.gain.setValueAtTime(0.02, now);
+  gain.gain.linearRampToValueAtTime(0.22, now + 0.4);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
 
-  noise.connect(filter).connect(gain).connect(audioCtx.destination);
-  noise.start(now);
+  src.connect(filter).connect(gain).connect(audioCtx.destination);
+  src.start(now);
 }
 
-function playPacmanEbriwanVoice() {
+function playPacmanChime() {
   if (muted) return;
   ensureAudio();
   const now = audioCtx.currentTime;
-
-  const notes = [392, 392, 440, 392, 523.25, 493.88, 587.33, 659.25];
-  notes.forEach((freq, idx) => {
+  [440, 554.37, 659.25, 880].forEach((f, i) => {
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
-    osc.type = idx % 2 === 0 ? "square" : "triangle";
-    const t = now + idx * 0.22;
-    osc.frequency.setValueAtTime(freq, t);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.04, t + 0.16);
-    g.gain.setValueAtTime(0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.type = "square";
+    osc.frequency.setValueAtTime(f, now + i * 0.14);
+    g.gain.setValueAtTime(0.08, now + i * 0.14);
+    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.16);
     osc.connect(g).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.21);
+    osc.start(now + i * 0.14);
+    osc.stop(now + i * 0.14 + 0.18);
   });
-
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance("Happy New Year ebriwan!");
-    utter.rate = 1.08;
-    utter.pitch = 1.25;
-    window.speechSynthesis.speak(utter);
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance("Happy New Year ebriwan!"));
   }
 }
 
-let state = "idle";
-let stateTime = 0;
+const seedComments = [
+  ["KuyaJun", "Ayan na sinindihan na!"],
+  ["Bea_dev", "Takbo lods HAHAHA"],
+  ["MarcoTV", "HAPPY NEW YEAR EBRIWAN!!"],
+  ["Renz01", "Grabe yung camera pan 🔥"],
+  ["TitaLina", "Wag lalapit sa fountain!"],
+  ["Joms_PH", "Solid entry pang-Claude Pro"]
+];
+
+function pushComment(author, text) {
+  const el = document.createElement("div");
+  el.className = "comment-item";
+  el.innerHTML = `<span class="comment-author">${author}</span><span>${text}</span>`;
+  commentStream.appendChild(el);
+  while (commentStream.children.length > 5) commentStream.removeChild(commentStream.firstChild);
+}
+
+function spawnReaction(emoji) {
+  const el = document.createElement("span");
+  el.className = "floating-emoji";
+  el.textContent = emoji;
+  el.style.left = `${20 + Math.random() * 68}%`;
+  reactionLayer.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function startLiveFeed() {
+  commentStream.innerHTML = "";
+  let idx = 0;
+  pushComment(seedComments[0][0], seedComments[0][1]);
+  idx = 1;
+  clearInterval(commentTimer);
+  commentTimer = setInterval(() => {
+    const [a, t] = seedComments[idx % seedComments.length];
+    pushComment(a, t);
+    spawnReaction(["🔥", "😂", "❤️", "🤯"][idx % 4]);
+    viewers += Math.floor(Math.random() * 19);
+    viewerCount.textContent = `${(viewers / 1000).toFixed(1)}K watching`;
+    idx++;
+  }, 1500);
+}
+
+// Scene states: idle -> lighting -> sprint -> pan -> live
+let phase = "idle";
+let phaseTime = 0;
 let camX = 0;
-let camZoom = 1;
-let screenShake = 0;
-let particles = [];
+let camScale = 1;
+let sparks = [];
+let runnerX = W * 0.28;
+const fountainX = () => W * 0.36;
+const filmerX = () => W * 0.84;
 
-const world = {
-  fountainX: 0,
-  runnerX: 0,
-  filmerX: 0
-};
-
-function resetWorld() {
-  state = "idle";
-  stateTime = 0;
+function resetScene() {
+  phase = "idle";
+  phaseTime = 0;
   camX = 0;
-  camZoom = 1;
-  screenShake = 0;
-  particles = [];
-
-  world.fountainX = W * 0.34;
-  world.runnerX = W * 0.24;
-  world.filmerX = W * 0.88;
-
-  promptOverlay.classList.remove("hidden");
-  phoneZoom.classList.remove("active");
-  phoneZoom.classList.add("hidden");
-  memeVideo.pause();
-  memeVideo.currentTime = 0;
-  statusText.textContent = "Status: Ready to light";
+  camScale = 1;
+  sparks = [];
+  runnerX = W * 0.28;
+  clearInterval(commentTimer);
+  startOverlay.classList.remove("hidden");
+  livePhone.classList.remove("open");
+  livePhone.classList.add("hidden");
+  clipVideo.pause();
+  clipVideo.currentTime = 0;
 }
 
-function startSequence() {
-  if (state !== "idle") return;
+function ignite() {
+  if (phase !== "idle") return;
   ensureAudio();
-  state = "lighting";
-  stateTime = 0;
-  promptOverlay.classList.add("hidden");
-  statusText.textContent = "Status: Sinisindihan ang mitsa...";
-  playFuseAndFountainSFX();
+  phase = "lighting";
+  phaseTime = 0;
+  startOverlay.classList.add("hidden");
+  playFountainSound();
 }
 
-igniteBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  startSequence();
-});
-
-canvas.addEventListener("click", () => {
-  if (state === "idle") startSequence();
-});
-
-replayBtn.addEventListener("click", () => {
-  resetWorld();
-});
+lightBtn.addEventListener("click", (e) => { e.stopPropagation(); ignite(); });
+stage.addEventListener("click", () => { if (phase === "idle") ignite(); });
+replayBtn.addEventListener("click", resetScene);
 
 muteBtn.addEventListener("click", () => {
   muted = !muted;
-  muteBtn.textContent = muted ? "🔇 Muted" : "🔊 Sound On";
-  memeVideo.muted = muted;
+  muteBtn.textContent = muted ? "Muted" : "Sound On";
+  clipVideo.muted = muted;
 });
-
-unmuteVideoBtn.addEventListener("click", () => {
+unmuteBtn.addEventListener("click", () => {
   muted = false;
-  muteBtn.textContent = "🔊 Sound On";
-  memeVideo.muted = false;
-  memeVideo.play().catch(() => {});
+  muteBtn.textContent = "Sound On";
+  clipVideo.muted = false;
+  clipVideo.play().catch(() => {});
 });
 
-function applyPhoneMode() {
-  modeBtn.textContent = phoneMode === "video" ? "Mode: Video" : "Mode: Pacman";
-  if (phoneMode === "pacman" || videoMissing) {
-    memeVideo.pause();
-    memeVideo.classList.add("hidden");
-    videoFallback.classList.add("hidden");
+function syncPhoneMedia() {
+  modeBtn.textContent = mode === "video" ? "Video" : "Pacman";
+  if (mode === "pacman" || videoError) {
+    clipVideo.pause();
+    clipVideo.classList.add("hidden");
     pacmanCanvas.classList.remove("hidden");
-    if (state === "zoomed") playPacmanEbriwanVoice();
+    playPacmanChime();
   } else {
     pacmanCanvas.classList.add("hidden");
-    memeVideo.classList.remove("hidden");
-    memeVideo.muted = muted;
-    memeVideo.play().catch(() => {
-      memeVideo.muted = true;
-      memeVideo.play().catch(() => {
-        videoFallback.classList.remove("hidden");
-      });
+    clipVideo.classList.remove("hidden");
+    clipVideo.muted = muted;
+    clipVideo.play().catch(() => {
+      clipVideo.muted = true;
+      clipVideo.play().catch(() => {});
     });
   }
 }
 
 modeBtn.addEventListener("click", () => {
-  phoneMode = phoneMode === "video" ? "pacman" : "video";
-  applyPhoneMode();
+  mode = mode === "video" ? "pacman" : "video";
+  if (phase === "live") syncPhoneMedia();
 });
 
-switchPacmanFallback.addEventListener("click", () => {
-  phoneMode = "pacman";
-  applyPhoneMode();
+document.querySelectorAll(".react-btn").forEach((b) => {
+  b.addEventListener("click", () => spawnReaction(b.dataset.emoji));
 });
 
-function spawnFountainSparks(x, y, intensity) {
-  const colors = ["#ffd166", "#ff5e1a", "#00f5d4", "#ff2a85", "#ffffff"];
-  for (let i = 0; i < intensity; i++) {
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.72;
-    const speed = 5 + Math.random() * 11;
-    particles.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 1,
-      decay: 0.015 + Math.random() * 0.02,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      size: 2 + Math.random() * 3
-    });
+function sendUserComment() {
+  const val = commentInput.value.trim();
+  if (!val) return;
+  pushComment("You", val);
+  spawnReaction("🔥");
+  commentInput.value = "";
+}
+sendCommentBtn.addEventListener("click", sendUserComment);
+commentInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendUserComment(); });
+
+function drawDiorama(groundY) {
+  // 3D-shaded depth backdrop
+  const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+  sky.addColorStop(0, "#070911");
+  sky.addColorStop(1, "#181d30");
+  ctx.fillStyle = sky;
+  ctx.fillRect(-W, -H, W * 4, H * 2);
+
+  // Miniature neighborhood blocks with contact shadows
+  const blocks = [
+    { x: W * 0.08, w: 150, h: 150, lit: true },
+    { x: W * 0.55, w: 180, h: 190, lit: false },
+    { x: W * 0.82, w: 160, h: 130, lit: true }
+  ];
+  for (const b of blocks) {
+    ctx.fillStyle = "#101524";
+    ctx.fillRect(b.x, groundY - b.h, b.w, b.h);
+    ctx.fillStyle = "#1b2338";
+    ctx.fillRect(b.x + b.w - 18, groundY - b.h, 18, b.h);
+    if (b.lit) {
+      ctx.fillStyle = "rgba(245, 158, 11, 0.25)";
+      ctx.fillRect(b.x + 24, groundY - b.h + 28, 34, 34);
+    }
   }
+
+  // Street floor
+  ctx.fillStyle = "#141926";
+  ctx.fillRect(-W, groundY, W * 4, H - groundY + 100);
 }
 
-function drawStickman(x, y, opts = {}) {
-  const {
-    runPhase = 0,
-    facing = 1,
-    holdingLighter = false,
-    holdingPhone = false,
-    panic = false
-  } = opts;
-
+function drawStickman(x, y, { facing = 1, run = 0, lighter = false, phone = false, panic = false }) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.strokeStyle = "#f4f7ff";
-  ctx.lineWidth = 4;
+
+  // Ground shadow (2D-in-3D anchor)
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 24, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bob = Math.abs(Math.sin(run)) * (panic ? 9 : 2);
+  ctx.translate(0, -bob);
+  ctx.strokeStyle = "#f4f6fb";
+  ctx.lineWidth = 4.5;
   ctx.lineCap = "round";
 
-  const bounce = Math.abs(Math.sin(runPhase)) * (panic ? 8 : 2);
-  ctx.translate(0, -bounce);
-
+  // Ink-line head
+  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
-  ctx.arc(0, -78, 15, 0, Math.PI * 2);
+  ctx.arc(0, -76, 15, 0, Math.PI * 2);
+  ctx.fill();
   ctx.stroke();
 
-  if (panic) {
-    ctx.fillStyle = "#5ce1e6";
-    ctx.beginPath();
-    ctx.arc(-18 * facing, -86, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
+  // Torso
   ctx.beginPath();
-  ctx.moveTo(0, -63);
-  ctx.lineTo(panic ? 6 * facing : 0, -28);
+  ctx.moveTo(0, -61);
+  ctx.lineTo(panic ? 7 * facing : 0, -26);
   ctx.stroke();
 
-  const stride = Math.sin(runPhase) * (panic ? 22 : 4);
+  // Legs
+  const s = Math.sin(run) * (panic ? 24 : 4);
   ctx.beginPath();
-  ctx.moveTo(panic ? 6 * facing : 0, -28);
-  ctx.lineTo(-stride, 0);
-  ctx.moveTo(panic ? 6 * facing : 0, -28);
-  ctx.lineTo(stride, 0);
+  ctx.moveTo(panic ? 7 * facing : 0, -26);
+  ctx.lineTo(-s, 0);
+  ctx.moveTo(panic ? 7 * facing : 0, -26);
+  ctx.lineTo(s, 0);
   ctx.stroke();
 
-  if (holdingLighter) {
-    ctx.beginPath();
-    ctx.moveTo(0, -54);
-    ctx.lineTo(26 * facing, -40);
+  // Arms
+  ctx.beginPath();
+  if (lighter) {
+    ctx.moveTo(0, -52);
+    ctx.lineTo(28 * facing, -38);
     ctx.stroke();
-    ctx.fillStyle = "#ff9f1c";
+    ctx.fillStyle = "#f59e0b";
     ctx.beginPath();
-    ctx.arc(30 * facing, -42, 5 + Math.random() * 2, 0, Math.PI * 2);
+    ctx.arc(32 * facing, -40, 5, 0, Math.PI * 2);
     ctx.fill();
-  } else if (holdingPhone) {
-    ctx.beginPath();
-    ctx.moveTo(0, -54);
-    ctx.lineTo(24 * facing, -62);
+  } else if (phone) {
+    ctx.moveTo(0, -52);
+    ctx.lineTo(22 * facing, -62);
     ctx.stroke();
-
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.fillRect(22 * facing - 6, -78, 12, 22);
-    ctx.strokeRect(22 * facing - 6, -78, 12, 22);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(20 * facing - 5, -76, 11, 18);
   } else if (panic) {
-    const wave = Math.sin(runPhase * 1.5) * 14;
-    ctx.beginPath();
-    ctx.moveTo(0, -54);
-    ctx.lineTo(-20 * facing, -72 + wave);
-    ctx.moveTo(0, -54);
-    ctx.lineTo(20 * facing, -74 - wave);
+    ctx.moveTo(0, -52);
+    ctx.lineTo(-22 * facing, -72);
+    ctx.moveTo(0, -52);
+    ctx.lineTo(20 * facing, -76);
     ctx.stroke();
   } else {
-    ctx.beginPath();
-    ctx.moveTo(0, -54);
+    ctx.moveTo(0, -52);
     ctx.lineTo(-14, -34);
-    ctx.moveTo(0, -54);
+    ctx.moveTo(0, -52);
     ctx.lineTo(14, -34);
     ctx.stroke();
   }
@@ -301,220 +318,114 @@ function drawStickman(x, y, opts = {}) {
 function drawFountain(x, y, lit) {
   ctx.save();
   ctx.translate(x, y);
-
-  const grad = ctx.createLinearGradient(-22, -55, 22, 0);
-  grad.addColorStop(0, "#ff2a85");
-  grad.addColorStop(0.5, "#ffd166");
-  grad.addColorStop(1, "#ff5e1a");
-
-  ctx.fillStyle = grad;
+  ctx.fillStyle = "#d97706";
   ctx.beginPath();
   ctx.moveTo(-22, 0);
-  ctx.lineTo(-8, -56);
-  ctx.lineTo(8, -56);
+  ctx.lineTo(-8, -54);
+  ctx.lineTo(8, -54);
   ctx.lineTo(22, 0);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "#111";
-  ctx.fillRect(-15, -30, 30, 12);
-  ctx.fillStyle = "#ffd166";
-  ctx.font = "bold 7px monospace";
-  ctx.textAlign = "center";
-  ctx.fillText("EBRIWAN", 0, -22);
-
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -56);
-  ctx.quadraticCurveTo(8, -68, 16, -64);
-  ctx.stroke();
-
   if (lit) {
-    ctx.fillStyle = "#fff3b0";
+    ctx.fillStyle = "#fef08a";
     ctx.beginPath();
-    ctx.arc(0, -58, 7 + Math.random() * 4, 0, Math.PI * 2);
+    ctx.arc(0, -56, 8 + Math.random() * 4, 0, Math.PI * 2);
     ctx.fill();
   }
-
   ctx.restore();
 }
 
-function renderPacmanOverlay(t) {
-  const pw = (pacmanCanvas.width = 320);
-  const ph = (pacmanCanvas.height = 480);
-
-  pCtx.fillStyle = "#090d1a";
+function drawPacmanFallback(t) {
+  const pw = (pacmanCanvas.width = 360);
+  const ph = (pacmanCanvas.height = 600);
+  pCtx.fillStyle = "#090d16";
   pCtx.fillRect(0, 0, pw, ph);
 
-  pCtx.strokeStyle = "rgba(56, 189, 248, 0.25)";
-  pCtx.lineWidth = 2;
-  for (let y = ph * 0.68; y < ph; y += 22) {
-    pCtx.beginPath();
-    pCtx.moveTo(0, y);
-    pCtx.lineTo(pw, y);
-    pCtx.stroke();
-  }
-
-  const cx = pw * 0.5;
-  const cy = ph * 0.66;
-  const bob = Math.sin(t * 9) * 5;
-
-  pCtx.strokeStyle = "#ffffff";
-  pCtx.lineWidth = 5;
-  pCtx.lineCap = "round";
+  const mouth = 0.14 + Math.abs(Math.sin(t * 12)) * 0.45;
+  pCtx.fillStyle = "#facc15";
   pCtx.beginPath();
-  pCtx.moveTo(cx, cy - 60 + bob);
-  pCtx.lineTo(cx, cy - 10 + bob);
-  pCtx.moveTo(cx, cy - 10 + bob);
-  pCtx.lineTo(cx - 18, cy + 38);
-  pCtx.moveTo(cx, cy - 10 + bob);
-  pCtx.lineTo(cx + 18, cy + 38);
-  pCtx.moveTo(cx, cy - 46 + bob);
-  pCtx.lineTo(cx - 34, cy - 72 - bob);
-  pCtx.moveTo(cx, cy - 46 + bob);
-  pCtx.lineTo(cx + 34, cy - 72 - bob);
-  pCtx.stroke();
-
-  const mouth = 0.12 + Math.abs(Math.sin(t * 14)) * 0.48;
-  pCtx.fillStyle = "#ffd60a";
-  pCtx.beginPath();
-  pCtx.moveTo(cx, cy - 88 + bob);
-  pCtx.arc(cx, cy - 88 + bob, 32, mouth, Math.PI * 2 - mouth);
+  pCtx.moveTo(pw / 2, ph * 0.46);
+  pCtx.arc(pw / 2, ph * 0.46, 78, mouth, Math.PI * 2 - mouth);
   pCtx.closePath();
   pCtx.fill();
 
-  pCtx.fillStyle = "#090d1a";
-  pCtx.beginPath();
-  pCtx.arc(cx + 4, cy - 102 + bob, 4.5, 0, Math.PI * 2);
-  pCtx.fill();
-
-  pCtx.fillStyle = "#ffffff";
-  pCtx.beginPath();
-  pCtx.roundRect(24, 42, pw - 48, 76, 16);
-  pCtx.fill();
-
-  pCtx.fillStyle = "#0f172a";
-  pCtx.font = "900 20px system-ui, sans-serif";
+  pCtx.fillStyle = "#f4f6fb";
+  pCtx.font = "800 24px system-ui, sans-serif";
   pCtx.textAlign = "center";
-  pCtx.fillText("HAPPY NEW YEAR", pw / 2, 74);
-  pCtx.fillStyle = "#ff5e1a";
-  pCtx.fillText("EBRIWAN!! 🎉", pw / 2, 102);
+  pCtx.fillText("HAPPY NEW YEAR EBRIWAN", pw / 2, ph * 0.75);
 }
 
-let lastTime = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (phase !== "idle") phaseTime += dt;
 
-  if (state !== "idle") {
-    stateTime += dt;
+  if (phase === "lighting" && phaseTime > 0.6) phase = "sprint";
+  if (phase === "sprint") {
+    runnerX -= 280 * dt;
+    if (phaseTime > 2.0) phase = "pan";
   }
-
-  if (state === "lighting" && stateTime > 0.65) {
-    state = "running";
-    statusText.textContent = "Status: TAKBO!! Baka tamaan ng sparks!";
-  }
-
-  if (state === "running") {
-    world.runnerX -= 270 * dt;
-    screenShake = 3.5;
-    if (stateTime > 2.2) {
-      state = "panning";
-      statusText.textContent = "Status: Shifting camera kay tropa...";
+  if (phase === "pan") {
+    const targetX = filmerX() - W * 0.55;
+    camX += (targetX - camX) * Math.min(1, dt * 4.5);
+    camScale += (1.32 - camScale) * Math.min(1, dt * 3.2);
+    if (phaseTime > 3.2) {
+      phase = "live";
+      livePhone.classList.remove("hidden");
+      requestAnimationFrame(() => livePhone.classList.add("open"));
+      syncPhoneMedia();
+      startLiveFeed();
     }
   }
-
-  if (state === "panning") {
-    const targetCamX = world.filmerX - W * 0.52;
-    camX += (targetCamX - camX) * Math.min(1, dt * 4.2);
-    camZoom += (1.35 - camZoom) * Math.min(1, dt * 3);
-    screenShake = 1.5;
-
-    if (stateTime > 3.5) {
-      state = "zoomed";
-      statusText.textContent = "Status: HAPPY NEW YEAR EBRIWAN! 🎆";
-      phoneZoom.classList.remove("hidden");
-      requestAnimationFrame(() => phoneZoom.classList.add("active"));
-      applyPhoneMode();
-    }
-  }
-
-  ctx.fillStyle = "#07090f";
-  ctx.fillRect(0, 0, W, H);
 
   const groundY = H * 0.78;
-  const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
-  const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake * 2 : 0;
-  screenShake = Math.max(0, screenShake - dt * 2);
-
   ctx.save();
-  ctx.translate(W / 2 + shakeX, H / 2 + shakeY);
-  ctx.scale(camZoom, camZoom);
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(camScale, camScale);
   ctx.translate(-W / 2 - camX, -H / 2);
 
-  ctx.fillStyle = "#0e1424";
-  ctx.fillRect(W * 0.05, groundY - 140, 170, 140);
-  ctx.fillRect(W * 0.68, groundY - 170, 210, 170);
-  ctx.fillStyle = "rgba(255, 209, 102, 0.25)";
-  ctx.fillRect(W * 0.09, groundY - 110, 32, 36);
-  ctx.fillRect(W * 0.74, groundY - 130, 38, 42);
+  drawDiorama(groundY);
+  const lit = phase !== "idle";
+  drawFountain(fountainX(), groundY, lit);
 
-  ctx.fillStyle = "#121829";
-  ctx.fillRect(-W, groundY, W * 3, H - groundY);
-  ctx.strokeStyle = "rgba(255,255,255,0.1)";
-  ctx.beginPath();
-  ctx.moveTo(-W, groundY);
-  ctx.lineTo(W * 3, groundY);
-  ctx.stroke();
-
-  const fountainLit = state !== "idle";
-  drawFountain(world.fountainX, groundY, fountainLit);
-  if (fountainLit) {
-    spawnFountainSparks(world.fountainX, groundY - 58, state === "running" ? 9 : 4);
-  }
-
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.22;
-    p.life -= p.decay;
-    if (p.life <= 0) {
-      particles.splice(i, 1);
-      continue;
+  if (lit) {
+    for (let i = 0; i < 6; i++) {
+      sparks.push({
+        x: fountainX(),
+        y: groundY - 56,
+        vx: (Math.random() - 0.5) * 9,
+        vy: -6 - Math.random() * 9,
+        life: 1
+      });
     }
-    ctx.globalAlpha = p.life;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.x += s.vx; s.y += s.vy; s.vy += 0.25; s.life -= 0.025;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    ctx.globalAlpha = s.life;
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(s.x, s.y, 3.5, 3.5);
   }
   ctx.globalAlpha = 1;
 
-  if (state === "idle") {
-    drawStickman(world.runnerX, groundY, { facing: 1 });
-  } else if (state === "lighting") {
-    drawStickman(world.fountainX - 38, groundY, { facing: 1, holdingLighter: true });
+  if (phase === "idle") {
+    drawStickman(runnerX, groundY, { facing: 1 });
+  } else if (phase === "lighting") {
+    drawStickman(fountainX() - 36, groundY, { facing: 1, lighter: true });
   } else {
-    drawStickman(world.runnerX, groundY, {
-      facing: -1,
-      panic: true,
-      runPhase: stateTime * 18
-    });
+    drawStickman(runnerX, groundY, { facing: -1, panic: true, run: phaseTime * 18 });
   }
 
-  drawStickman(world.filmerX, groundY, {
-    facing: -1,
-    holdingPhone: true
-  });
-
+  drawStickman(filmerX(), groundY, { facing: -1, phone: true });
   ctx.restore();
 
-  if (state === "zoomed" && (phoneMode === "pacman" || videoMissing)) {
-    renderPacmanOverlay(now / 1000);
+  if (phase === "live" && (mode === "pacman" || videoError)) {
+    drawPacmanFallback(now / 1000);
   }
 
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 }
-requestAnimationFrame(loop);
+requestAnimationFrame(frame);
