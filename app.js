@@ -17,7 +17,7 @@ const color = () => (Math.random() * WHITE) | 0;
 
 let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, blocked = false, buffering = false, muted = false;
 let shake = 0, flash = 0, rocketIn = 0.2, crackleIn = 0, puffIn = 0, feedIn = 0, feedIdx = 0, viewers = 1420;
-let rim = 1, rimLevel = 0, playToken = 0, trafficBoost = 1;
+let rim = 1, rimLevel = 0, playToken = 0;
 
 /* ---------- cached sprites and scenery ---------- */
 function sprite(w, h, paint) {
@@ -205,14 +205,14 @@ function sfx(kind) {
     else if (kind === "boom") { tone("sine", 160, 42, 0.75, 0.5); noise("lowpass", 1100, 0.5, 0.55); }
     else if (kind === "squeak") tone("triangle", 280, 1100, 0.3, 0.2);
     else if (kind === "whoosh") noise("bandpass", 900, 0.45, 0.5);
-    else if (kind === "pop") tone("sine", 620, 210, 0.08, 0.08);
+    else if (kind === "torotot") tone("sawtooth", 390, 560, 0.14, 0.18);
     else for (let i = 0; i < 3; i++) noise("highpass", rand(2500, 5000), rand(0.2, 0.45), 0.03, i * rand(0.02, 0.05));
   } catch {}
 }
 
 /* ---------- fireworks: fixed pools, no per-frame array churn ---------- */
 const MAX = 1100, sparks = Array.from({ length: MAX }, () => ({ life: 0 }));
-const rockets = [], glows = [], puffs = [], pellets = [];
+const rockets = [], glows = [], puffs = [];
 let head = 0, glowHead = 0, puffHead = 0;
 function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, split = false) {
   const p = sparks[head];
@@ -282,121 +282,134 @@ function drawFireworks() {
   ctx.globalCompositeOperation = "source-over";
 }
 
-/* ---------- idle road traffic & stickman crowd ---------- */
-const vehicles = [
-  { kind: "truck", lane: 0.92, x: -240, dir: 1, baseSpeed: 135, color: "#f97316" },
-  { kind: "tricycle", lane: 0.72, x: 1180, dir: -1, baseSpeed: 115, color: "#38bdf8" },
-  { kind: "ebike", lane: 0.54, x: -120, dir: 1, baseSpeed: 98, color: "#a3e635" },
-  { kind: "single", lane: 0.35, x: 1360, dir: -1, baseSpeed: 165, color: "#f43f5e" }
-];
-const walkers = [
-  { x: 0.16, dir: 1, speed: 44, shirt: "#bef264", shooter: false, shootCd: 0 },
-  { x: 0.34, dir: -1, speed: 38, shirt: "#f472b6", shooter: false, shootCd: 0 },
-  { x: 0.62, dir: 1, speed: 48, shirt: "#facc15", shooter: true, shootCd: 0.8 },
-  { x: 0.82, dir: -1, speed: 42, shirt: "#60a5fa", shooter: false, shootCd: 0 }
-];
-function updateTraffic(dt) {
-  const targetBoost = phase === "idle" ? 1 : 2.55;
-  trafficBoost = lerp(trafficBoost, targetBoost, 1 - Math.exp(-3.5 * dt));
-  const roadTop = L.gy + 8, roadSpan = Math.max(36, (H - L.gy) * 0.76);
+/* ---------- randomized road crowd (caps, shades, cosplay, santa, dogs, cats, torotot) ---------- */
+const COSPLAY_SHIRTS = ["#a855f7", "#ec4899", "#14b8a6", "#eab308", "#3b82f6"];
+const PET_COLORS = ["#d97706", "#f8fafc", "#475569", "#fb923c", "#a16207"];
+function makeCrowdMember(x = rand(-0.1, 1.1)) {
+  const roll = Math.random();
+  const kind = roll < 0.14 ? "dog" : roll < 0.28 ? "cat" : roll < 0.39 ? "santa" : roll < 0.56 ? "cosplay" : "person";
+  return {
+    x,
+    dir: Math.random() < 0.5 ? 1 : -1,
+    speed: rand(34, 58),
+    shirt: kind === "santa" ? "#dc2626" : kind === "cosplay" ? COSPLAY_SHIRTS[(Math.random() * COSPLAY_SHIRTS.length) | 0] : PAL[(Math.random() * 7) | 0],
+    petColor: PET_COLORS[(Math.random() * PET_COLORS.length) | 0],
+    kind,
+    hasCap: kind === "person" && Math.random() < 0.5,
+    hasShades: kind === "person" && Math.random() < 0.55,
+    hasTorotot: (kind === "person" || kind === "cosplay" || kind === "santa") && Math.random() < 0.45,
+    hornColor: PAL[(Math.random() * 6) | 0],
+    blowTimer: rand(0, 2),
+    phase: rand(0, TAU)
+  };
+}
+let crowd = Array.from({ length: 12 }, (_, i) => makeCrowdMember(i / 12 + rand(-0.04, 0.04)));
 
-  for (const v of vehicles) {
-    v.x += v.dir * v.baseSpeed * trafficBoost * dt;
-    const pad = v.kind === "truck" ? 220 : 120;
-    if (v.dir > 0 && v.x > W + pad) v.x = -pad;
-    if (v.dir < 0 && v.x < -pad) v.x = W + pad;
-    v.y = roadTop + roadSpan * v.lane;
-  }
-
-  for (const w of walkers) {
-    const panic = phase === "idle" ? 1 : 3.2;
-    w.x += (w.dir * w.speed * panic * dt) / Math.max(400, W);
-    if (w.x > 1.08) w.x = -0.08;
-    if (w.x < -0.08) w.x = 1.08;
-    w.phase = (w.phase || 0) + dt * (phase === "idle" ? 10 : 24);
-    if (phase === "idle" && w.shooter) {
-      w.shootCd -= dt;
-      if (w.shootCd <= 0) {
-        w.shootCd = rand(0.95, 1.75);
-        const px = w.x * W + w.dir * 26 * L.s;
-        const py = L.gy - 66 * L.s;
-        pellets.push({ x: px, y: py, vx: w.dir * 380, vy: rand(-35, 10), life: 1.1 });
-        sfx("pop");
+function updateCrowd(dt) {
+  const panic = phase === "idle" ? 1 : 3.25;
+  for (let i = 0; i < crowd.length; i++) {
+    const m = crowd[i];
+    m.x += (m.dir * m.speed * panic * dt) / Math.max(420, W);
+    m.phase += dt * (phase === "idle" ? 9.5 : 23);
+    if (m.hasTorotot) {
+      m.blowTimer -= dt * (phase === "idle" ? 1 : 2.2);
+      if (m.blowTimer <= 0) {
+        m.blowTimer = rand(0.9, 2.2);
+        if (phase !== "live") sfx("torotot");
+        const px = m.x * W + m.dir * 34 * L.s;
+        const py = L.gy - 74 * L.s;
+        puff({ x: px, y: py, vx: m.dir * rand(60, 140), vy: rand(-45, -10), r: 5.5 * L.s, life: 0.55 });
       }
     }
-  }
-
-  for (let i = pellets.length - 1; i >= 0; i--) {
-    const p = pellets[i];
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt;
-    if (p.life <= 0 || p.x < -40 || p.x > W + 40) pellets.splice(i, 1);
-  }
-}
-function drawWheel(x, y, r, color = "#0f172a") {
-  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-  ctx.fillStyle = color; ctx.fill();
-  ctx.lineWidth = 2.5; ctx.strokeStyle = "#cbd5e1"; ctx.stroke();
-}
-function drawVehicles() {
-  const s = clamp(L.s * 0.86, 0.65, 1.15);
-  for (const v of vehicles) {
-    ctx.save();
-    ctx.translate(v.x, v.y);
-    ctx.scale(s * v.dir, s);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3;
-    if (v.kind === "truck") {
-      ctx.fillStyle = "#334155"; ctx.fillRect(-92, -46, 62, 34); ctx.strokeRect(-92, -46, 62, 34);
-      ctx.fillStyle = v.color; ctx.fillRect(-28, -36, 42, 24); ctx.strokeRect(-28, -36, 42, 24);
-      ctx.fillStyle = "#bae6fd"; ctx.fillRect(-10, -32, 16, 10);
-      drawWheel(-72, -10, 10); drawWheel(-44, -10, 10); drawWheel(2, -10, 10);
-    } else if (v.kind === "tricycle") {
-      ctx.fillStyle = v.color; path(ctx, [[-34, -14], [-34, -40], [0, -40], [10, -14]], true); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(-26, -34, 22, 12);
-      ctx.fillStyle = "#1e293b"; ctx.fillRect(10, -28, 22, 14); ctx.strokeRect(10, -28, 22, 14);
-      drawWheel(-22, -10, 8.5); drawWheel(24, -10, 8.5);
-    } else if (v.kind === "ebike") {
-      ctx.fillStyle = v.color; path(ctx, [[-24, -14], [-14, -28], [16, -28], [26, -14]], true); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 3; path(ctx, [[12, -28], [20, -44], [28, -44]]); ctx.stroke();
-      drawWheel(-16, -10, 8); drawWheel(20, -10, 8);
-    } else {
-      ctx.fillStyle = v.color; path(ctx, [[-26, -15], [-4, -30], [18, -24], [30, -14]], true); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 3; path(ctx, [[14, -25], [22, -42]]); ctx.stroke();
-      drawWheel(-18, -10, 9); drawWheel(22, -10, 9);
+    if (m.x > 1.12 || m.x < -0.12) {
+      const next = makeCrowdMember(m.dir > 0 ? -0.09 : 1.09);
+      next.dir = m.dir;
+      crowd[i] = next;
     }
-    if (trafficBoost > 1.45) {
-      ctx.strokeStyle = "rgba(255,245,190,.65)"; ctx.lineWidth = 2;
-      path(ctx, [[-44, -24], [-78, -24]]); ctx.stroke();
-    }
-    ctx.restore();
   }
 }
-function drawWalkersAndPellets() {
-  const s = clamp(L.s * 0.72, 0.55, 1.0);
+function drawPet(m, x, y, s, panic) {
+  const stride = Math.sin(m.phase) * 8;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s * m.dir, s);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#04050b";
+  ctx.lineWidth = 3;
+  // legs
+  for (const lx of [-10 + stride, 10 - stride]) {
+    path(ctx, [[lx, -12], [lx, 0]]); ctx.stroke();
+  }
+  // body + tail
+  ctx.fillStyle = m.petColor;
+  oval(0, -14, 16, 10, m.petColor, 3);
+  path(ctx, [[-15, -18], [-25, -30 - Math.sin(m.phase) * 5]]); ctx.stroke();
+  // head + ears
+  oval(16, -24, 9, 8, m.petColor, 3);
+  if (m.kind === "cat") {
+    path(ctx, [[12, -30], [10, -40], [16, -32]], true); ctx.fill(); ctx.stroke();
+    path(ctx, [[19, -30], [22, -40], [23, -31]], true); ctx.fill(); ctx.stroke();
+  } else {
+    path(ctx, [[11, -29], [6, -20], [14, -25]], true); ctx.fill(); ctx.stroke();
+  }
+  oval(20, -25, 2, 2, "#04050b");
+  ctx.restore();
+  if (panic) shout("TAKBO!", x, y - 54 * s, 18 * s, "#bef264", 1, Math.sin(m.phase * 0.5) * 0.08);
+}
+function drawCrowd() {
+  const panic = phase !== "idle";
   const y = L.gy + 4;
-  for (const w of walkers) {
-    const x = w.x * W;
-    const stride = Math.sin(w.phase || 0) * 10;
-    const panic = phase !== "idle";
+  for (const m of crowd) {
+    const x = m.x * W;
+    const s = clamp(L.s * (m.kind === "dog" || m.kind === "cat" ? 0.85 : 0.72), 0.55, 1.05);
+    if (m.kind === "dog" || m.kind === "cat") {
+      drawPet(m, x, y, s, panic);
+      continue;
+    }
+    const stride = Math.sin(m.phase) * 10;
+    const blowing = m.hasTorotot && (m.blowTimer > 0.65 || panic);
     person(x, y, s, {
-      f: w.dir,
-      shirt: w.shirt,
-      face: panic ? "shock" : "calm",
+      f: m.dir,
+      shirt: m.shirt,
+      face: panic ? "shock" : blowing ? "laugh" : "calm",
       lean: panic ? 18 : 4,
-      hop: panic ? Math.abs(Math.sin(w.phase || 0)) * 8 : 0,
+      hop: panic ? Math.abs(Math.sin(m.phase)) * 8 : 0,
       legs: [[[-6 + stride, -18], [-10 + stride, 0]], [[6 - stride, -18], [10 - stride, 0]]],
       armB: [[-10, -48], [-16 - stride * 0.4, -36]],
-      armF: w.shooter && !panic ? [[16, -54], [34, -56]] : [[14, -48], [22 + stride * 0.4, -38]],
-      prop: w.shooter && !panic ? ([px, py]) => {
-        ctx.fillStyle = "#0f172a"; ctx.fillRect(px - 2, py - 4, 16, 6);
-        ctx.fillStyle = "#facc15"; ctx.fillRect(px + 12, py - 3, 5, 4);
-      } : null
+      armF: blowing ? [[18, -56], [30, -68]] : [[14, -48], [22 + stride * 0.4, -38]],
+      prop: (hx, hy) => {
+        if (m.hasCap) {
+          ctx.fillStyle = m.shirt;
+          path(ctx, [[-18, -110], [22, -110], [18, -124], [-14, -124]], true); ctx.fill();
+          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3; ctx.stroke();
+          path(ctx, [[12, -111], [34, -108]]); ctx.stroke();
+        }
+        if (m.kind === "santa") {
+          ctx.fillStyle = "#dc2626";
+          path(ctx, [[-20, -108], [24, -108], [0, -142]], true); ctx.fill();
+          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3; ctx.stroke();
+          oval(0, -143, 6, 6, "#fff", 2);
+          oval(10, -76, 12, 10, "#fff", 2);
+        }
+        if (m.kind === "cosplay") {
+          ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4;
+          path(ctx, [[-18, -96], [-42, -124], [-22, -62]]); ctx.stroke();
+        }
+        if (m.hasShades) {
+          ctx.fillStyle = "#090d16";
+          ctx.fillRect(0, -101, 23, 8);
+        }
+        if (blowing) {
+          ctx.save();
+          ctx.translate(hx + 2, hy - 6);
+          ctx.fillStyle = m.hornColor;
+          path(ctx, [[0, -3], [22, -11], [22, 11], [0, 3]], true); ctx.fill();
+          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.restore();
+        }
+      }
     });
-    if (panic) shout("TAKBO!", x, y - 92 * s, 20 * s, "#bef264", 1, Math.sin((w.phase || 0) * 0.5) * 0.08);
-  }
-  ctx.fillStyle = "#fde047";
-  for (const p of pellets) {
-    ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, TAU); ctx.fill();
+    if (panic) shout("TAKBO!", x, y - 94 * s, 20 * s, "#bef264", 1, Math.sin(m.phase * 0.5) * 0.08);
   }
 }
 
@@ -588,8 +601,8 @@ function reset() {
   phone.classList.remove("open");
   phone.classList.add("hidden");
   hero.classList.remove("hidden");
-  puffs.length = puffHead = pellets.length = 0;
-  trafficBoost = 1;
+  puffs.length = puffHead = 0;
+  crowd = Array.from({ length: 12 }, (_, i) => makeCrowdMember(i / 12 + rand(-0.04, 0.04)));
   shake = flash = crackleIn = 0;
   Object.assign(cam, { x: W / 2, y: H / 2, z: 1 });
   syncVolume();
@@ -672,7 +685,7 @@ function update(dt) {
   clock += dt;
   t += dt;
   const { s, gy, fx, cx } = L;
-  updateTraffic(dt);
+  updateCrowd(dt);
 
   if ((rocketIn -= dt) <= 0) {
     rocketIn = phase === "idle" ? rand(0.75, 1.4) : phase === "live" ? rand(1.4, 2.4) : rand(0.35, 0.65);
@@ -783,8 +796,7 @@ function draw() {
   ctx.strokeStyle = "#04050b"; ctx.lineWidth = 4; ctx.stroke();
   ctx.fillStyle = "#ffd45c"; ctx.fillRect(-12, -19, 24, 9);
   ctx.restore();
-  drawVehicles();
-  drawWalkersAndPellets();
+  drawCrowd();
   drawCast();
   for (const p of puffs) {
     if (p.life <= 0) continue;

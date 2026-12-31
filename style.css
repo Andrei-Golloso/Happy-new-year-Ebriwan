@@ -128,10 +128,10 @@ html, body {
 .live-phone.hidden { display: none; }
 
 .phone-bezel {
-  width: clamp(min(96vw, 362px), calc((100dvh - 140px) * 5 / 8 + 24px), min(96vw, 520px));
+  width: clamp(min(97vw, 440px), calc((100dvh - 132px) * 3 / 4 + 28px), min(97vw, 680px));
   background: #0b0f19;
   border-radius: 26px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -144,8 +144,8 @@ html, body {
 .screen {
   position: relative;
   flex: none;
-  width: min(100%, calc((100dvh - 140px) * 5 / 8));
-  aspect-ratio: 5 / 8;
+  width: min(100%, calc((100dvh - 132px) * 3 / 4));
+  aspect-ratio: 3 / 4;
   margin: 0 auto;
   border-radius: 16px;
   overflow: hidden;
