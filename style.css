@@ -52,7 +52,7 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: clamp(24px, 5vh, 52px) 20px clamp(20px, 4vh, 36px);
+  padding: clamp(24px, 5vh, 52px) 20px clamp(16px, 3.2vh, 28px);
   pointer-events: none;
 }
 .hero-overlay.hidden { display: none; }
@@ -92,6 +92,14 @@ html, body {
 .cta:hover { transform: translateY(-2px) scale(1.02); background: #ff5247; }
 .small-cta { padding: 9px 20px; font-size: 13px; }
 
+.hero-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
 .hero-quote {
   font-size: clamp(13px, 2vw, 16px);
   font-weight: 700;
@@ -99,6 +107,23 @@ html, body {
   text-align: center;
   text-shadow: 0 3px 16px rgba(0, 0, 0, 0.92);
 }
+
+.site-footer {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(11, 15, 25, 0.78);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.site-footer span { color: var(--ink); opacity: 0.88; }
 
 .mini-btn, .react-btn {
   border: 1px solid var(--line);
@@ -205,7 +230,7 @@ html, body {
 
 /* polish */
 #stage { touch-action: manipulation; user-select: none; }
-.hero-overlay { padding-top: calc(clamp(24px, 5vh, 52px) + env(safe-area-inset-top, 0px)); padding-bottom: calc(clamp(20px, 4vh, 36px) + env(safe-area-inset-bottom, 0px)); }
+.hero-overlay { padding-top: calc(clamp(24px, 5vh, 52px) + env(safe-area-inset-top, 0px)); padding-bottom: calc(clamp(16px, 3.2vh, 28px) + env(safe-area-inset-bottom, 0px)); }
 .hero-top { pointer-events: none; gap: 16px; }
 .hero-title { font-size: clamp(46px, min(11vw, 11.5vh), 92px); text-wrap: balance; max-width: 13ch; text-shadow: 0 3px 0 #05060c, 0 0 34px rgba(5, 6, 12, 0.9); animation: slam 0.6s cubic-bezier(0.2, 1.5, 0.35, 1) both; }
 .cta { pointer-events: auto; font-size: 16px; padding: 14px 34px; }

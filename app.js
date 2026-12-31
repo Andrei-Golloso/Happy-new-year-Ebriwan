@@ -282,28 +282,24 @@ function drawFireworks() {
   ctx.globalCompositeOperation = "source-over";
 }
 
-/* ---------- randomized road crowd (caps, shades, cosplay, santa, dogs, cats, torotot) ---------- */
-const COSPLAY_SHIRTS = ["#a855f7", "#ec4899", "#14b8a6", "#eab308", "#3b82f6"];
-const PET_COLORS = ["#d97706", "#f8fafc", "#475569", "#fb923c", "#a16207"];
-function makeCrowdMember(x = rand(-0.1, 1.1)) {
-  const roll = Math.random();
-  const kind = roll < 0.14 ? "dog" : roll < 0.28 ? "cat" : roll < 0.39 ? "santa" : roll < 0.56 ? "cosplay" : "person";
+/* ---------- small passing stickman crowd (3-5 people, some with torotot) ---------- */
+function makeCrowdMember(x = rand(-0.1, 1.1), dir = Math.random() < 0.5 ? 1 : -1) {
   return {
     x,
-    dir: Math.random() < 0.5 ? 1 : -1,
-    speed: rand(34, 58),
-    shirt: kind === "santa" ? "#dc2626" : kind === "cosplay" ? COSPLAY_SHIRTS[(Math.random() * COSPLAY_SHIRTS.length) | 0] : PAL[(Math.random() * 7) | 0],
-    petColor: PET_COLORS[(Math.random() * PET_COLORS.length) | 0],
-    kind,
-    hasCap: kind === "person" && Math.random() < 0.5,
-    hasShades: kind === "person" && Math.random() < 0.55,
-    hasTorotot: (kind === "person" || kind === "cosplay" || kind === "santa") && Math.random() < 0.45,
+    dir,
+    speed: rand(34, 54),
+    shirt: PAL[(Math.random() * 7) | 0],
+    hasTorotot: Math.random() < 0.55,
     hornColor: PAL[(Math.random() * 6) | 0],
-    blowTimer: rand(0, 2),
+    blowTimer: rand(0.2, 2.1),
     phase: rand(0, TAU)
   };
 }
-let crowd = Array.from({ length: 12 }, (_, i) => makeCrowdMember(i / 12 + rand(-0.04, 0.04)));
+function makeCrowd() {
+  const count = 4;
+  return Array.from({ length: count }, (_, i) => makeCrowdMember((i + 0.5) / count + rand(-0.08, 0.08)));
+}
+let crowd = makeCrowd();
 
 function updateCrowd(dt) {
   const panic = phase === "idle" ? 1 : 3.25;
@@ -314,7 +310,7 @@ function updateCrowd(dt) {
     if (m.hasTorotot) {
       m.blowTimer -= dt * (phase === "idle" ? 1 : 2.2);
       if (m.blowTimer <= 0) {
-        m.blowTimer = rand(0.9, 2.2);
+        m.blowTimer = rand(0.95, 2.2);
         if (phase !== "live") sfx("torotot");
         const px = m.x * W + m.dir * 34 * L.s;
         const py = L.gy - 74 * L.s;
@@ -322,50 +318,16 @@ function updateCrowd(dt) {
       }
     }
     if (m.x > 1.12 || m.x < -0.12) {
-      const next = makeCrowdMember(m.dir > 0 ? -0.09 : 1.09);
-      next.dir = m.dir;
-      crowd[i] = next;
+      crowd[i] = makeCrowdMember(m.dir > 0 ? -0.09 : 1.09, m.dir);
     }
   }
-}
-function drawPet(m, x, y, s, panic) {
-  const stride = Math.sin(m.phase) * 8;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s * m.dir, s);
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "#04050b";
-  ctx.lineWidth = 3;
-  // legs
-  for (const lx of [-10 + stride, 10 - stride]) {
-    path(ctx, [[lx, -12], [lx, 0]]); ctx.stroke();
-  }
-  // body + tail
-  ctx.fillStyle = m.petColor;
-  oval(0, -14, 16, 10, m.petColor, 3);
-  path(ctx, [[-15, -18], [-25, -30 - Math.sin(m.phase) * 5]]); ctx.stroke();
-  // head + ears
-  oval(16, -24, 9, 8, m.petColor, 3);
-  if (m.kind === "cat") {
-    path(ctx, [[12, -30], [10, -40], [16, -32]], true); ctx.fill(); ctx.stroke();
-    path(ctx, [[19, -30], [22, -40], [23, -31]], true); ctx.fill(); ctx.stroke();
-  } else {
-    path(ctx, [[11, -29], [6, -20], [14, -25]], true); ctx.fill(); ctx.stroke();
-  }
-  oval(20, -25, 2, 2, "#04050b");
-  ctx.restore();
-  if (panic) shout("TAKBO!", x, y - 54 * s, 18 * s, "#bef264", 1, Math.sin(m.phase * 0.5) * 0.08);
 }
 function drawCrowd() {
   const panic = phase !== "idle";
   const y = L.gy + 4;
+  const s = clamp(L.s * 0.72, 0.55, 1.0);
   for (const m of crowd) {
     const x = m.x * W;
-    const s = clamp(L.s * (m.kind === "dog" || m.kind === "cat" ? 0.85 : 0.72), 0.55, 1.05);
-    if (m.kind === "dog" || m.kind === "cat") {
-      drawPet(m, x, y, s, panic);
-      continue;
-    }
     const stride = Math.sin(m.phase) * 10;
     const blowing = m.hasTorotot && (m.blowTimer > 0.65 || panic);
     person(x, y, s, {
@@ -377,37 +339,14 @@ function drawCrowd() {
       legs: [[[-6 + stride, -18], [-10 + stride, 0]], [[6 - stride, -18], [10 - stride, 0]]],
       armB: [[-10, -48], [-16 - stride * 0.4, -36]],
       armF: blowing ? [[18, -56], [30, -68]] : [[14, -48], [22 + stride * 0.4, -38]],
-      prop: (hx, hy) => {
-        if (m.hasCap) {
-          ctx.fillStyle = m.shirt;
-          path(ctx, [[-18, -110], [22, -110], [18, -124], [-14, -124]], true); ctx.fill();
-          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3; ctx.stroke();
-          path(ctx, [[12, -111], [34, -108]]); ctx.stroke();
-        }
-        if (m.kind === "santa") {
-          ctx.fillStyle = "#dc2626";
-          path(ctx, [[-20, -108], [24, -108], [0, -142]], true); ctx.fill();
-          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3; ctx.stroke();
-          oval(0, -143, 6, 6, "#fff", 2);
-          oval(10, -76, 12, 10, "#fff", 2);
-        }
-        if (m.kind === "cosplay") {
-          ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4;
-          path(ctx, [[-18, -96], [-42, -124], [-22, -62]]); ctx.stroke();
-        }
-        if (m.hasShades) {
-          ctx.fillStyle = "#090d16";
-          ctx.fillRect(0, -101, 23, 8);
-        }
-        if (blowing) {
-          ctx.save();
-          ctx.translate(hx + 2, hy - 6);
-          ctx.fillStyle = m.hornColor;
-          path(ctx, [[0, -3], [22, -11], [22, 11], [0, 3]], true); ctx.fill();
-          ctx.strokeStyle = "#04050b"; ctx.lineWidth = 2.5; ctx.stroke();
-          ctx.restore();
-        }
-      }
+      prop: blowing ? ([hx, hy]) => {
+        ctx.save();
+        ctx.translate(hx + 2, hy - 6);
+        ctx.fillStyle = m.hornColor;
+        path(ctx, [[0, -3], [22, -11], [22, 11], [0, 3]], true); ctx.fill();
+        ctx.strokeStyle = "#04050b"; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.restore();
+      } : null
     });
     if (panic) shout("TAKBO!", x, y - 94 * s, 20 * s, "#bef264", 1, Math.sin(m.phase * 0.5) * 0.08);
   }
@@ -602,7 +541,7 @@ function reset() {
   phone.classList.add("hidden");
   hero.classList.remove("hidden");
   puffs.length = puffHead = 0;
-  crowd = Array.from({ length: 12 }, (_, i) => makeCrowdMember(i / 12 + rand(-0.04, 0.04)));
+  crowd = makeCrowd();
   shake = flash = crackleIn = 0;
   Object.assign(cam, { x: W / 2, y: H / 2, z: 1 });
   syncVolume();
