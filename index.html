@@ -1,0 +1,58 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HAPPY NEW YEAR EBRIWAN // Fountain Edition</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hud-top">
+    <div class="brand">
+      <span class="badge">01</span>
+      <div>
+        <h1>HAPPY NEW YEAR EBRIWAN</h1>
+        <p class="subtitle">Fountain v2027.1 • Tap to Light &amp; Takbo</p>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button id="modeBtn" class="chip" type="button" title="Switch Phone Clip">Mode: Video</button>
+      <button id="muteBtn" class="chip" type="button" title="Toggle Sound">🔊 Sound On</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="scene"></canvas>
+
+    <div id="promptOverlay" class="prompt-overlay">
+      <button id="igniteBtn" class="ignite-btn" type="button">🔥 SINDIHAN ANG FOUNTAIN!</button>
+      <span class="hint">Tap anywhere or press the button</span>
+    </div>
+
+    <div id="phoneZoom" class="phone-zoom hidden" aria-hidden="true">
+      <div class="phone-frame">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <video id="memeVideo" src="assets/video_1.mp4" playsinline loop preload="auto"></video>
+          <canvas id="pacmanCanvas" class="hidden"></canvas>
+          <div id="videoFallback" class="video-fallback hidden">
+            <p>Drop <code>video_1.mp4</code> into <code>assets/</code></p>
+            <button id="switchPacmanFallback" class="chip" type="button">Play Pacman Mode Instead</button>
+          </div>
+        </div>
+        <div class="phone-controls">
+          <button id="unmuteVideoBtn" class="chip small" type="button">🔊 Unmute Clip</button>
+          <button id="replayBtn" class="chip small" type="button">↻ Replay Scene</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="hud-bottom">
+    <span>© 2026 Andrei Golloso • Happy-new-year-Ebriwan</span>
+    <span id="statusText">Status: Ready to light</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
