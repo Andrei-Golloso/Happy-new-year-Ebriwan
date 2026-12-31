@@ -1,11 +1,10 @@
 ﻿const $ = (id) => document.getElementById(id);
 const stage = $("stage"), ctx = stage.getContext("2d");
 const hero = $("heroOverlay"), phone = $("livePhone"), badge = $("liveBadge"), video = $("clipVideo");
-const pauseBadge = $("pauseBadge"), endScreen = $("liveEndedOverlay"), endedCopy = $("endedCopy");
+const pauseBadge = $("pauseBadge"), endScreen = $("liveEndedOverlay");
 const playBtn = $("playPauseBtn"), muteBtn = $("unmuteBtn");
 const reactions = $("reactionLayer"), comments = $("commentStream"), input = $("commentInput");
 
-const DEFAULT_ENDED_COPY = "New year, same me… but with Claude Pro.";
 const TAU = Math.PI * 2;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -19,7 +18,11 @@ let phase = "idle", t = 0, clock = 0, ended = false;
 let shake = 0, flash = 0, rocketIn = 0.2, crackleIn = 0, puffIn = 0, feedIn = 0, feedIdx = 0, viewers = 1420;
 let rim = "120,180,255", rimLevel = 0;
 const rockets = [], sparks = [], puffs = [], glows = [];
-const COLORS = ["255,94,72", "80,220,240", "190,242,100", "255,120,180", "255,205,90"];
+const COLORS = [
+  "255,94,72", "80,220,240", "190,242,100", "255,120,180",
+  "255,205,90", "168,85,247", "52,211,153", "251,146,60"
+];
+const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette"];
 
 function resize() {
   const prevW = W, prevH = H;
@@ -94,33 +97,73 @@ function sfx(kind) {
 }
 
 /* ---------- fireworks ---------- */
-function launch(x = W * rand(0.08, 0.92), y = H * rand(0.08, 0.4), loud = phase !== "live") {
-  if (rockets.length > 14) return;
+function launch(x = W * rand(0.08, 0.92), y = H * rand(0.08, 0.4), loud = phase !== "live", style = pick(STYLES)) {
+  if (rockets.length > 16) return;
   const G = 900, y0 = Math.max(H * 0.86, y + 80);
   const vy = -Math.sqrt(2 * G * (y0 - y)), vx = rand(-35, 35);
-  rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, c: pick(COLORS), style: pick(["chrysanthemum", "willow", "ring"]) });
+  const c = pick(COLORS), c2 = pick(COLORS);
+  rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, c, c2, style });
   if (loud) sfx("whistle");
 }
-function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, w = 2.4) {
-  if (sparks.length < 1500) sparks.push({ x, y, vx, vy, c, life, max: life, g, drag, w });
+function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, w = 2.4, split = false) {
+  if (sparks.length < 1800) sparks.push({ x, y, vx, vy, c, life, max: life, g, drag, w, split });
 }
-function detonate({ x, y, style, c, loud }) {
-  const ring = style === "ring", willow = style === "willow";
-  const n = ring ? 56 : 90, k = clamp(Math.min(W, H) / 560, 0.7, 1.4);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const v = (ring ? 270 : Math.sqrt(Math.random()) * 340) * k;
-    spark(x, y, Math.cos(a) * v, Math.sin(a) * v * (ring ? 0.55 : 1),
-      willow ? "255,205,90" : i % 4 ? c : "255,250,230",
-      willow ? rand(1.7, 2.5) : rand(0.9, 1.4), willow ? 130 : 80, 1.6, willow ? 1.7 : 2.6);
+function detonate({ x, y, style, c, c2, loud }) {
+  const k = clamp(Math.min(W, H) / 560, 0.7, 1.45);
+  if (style === "heart") {
+    const n = 64;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const hx = 16 * Math.sin(a) ** 3;
+      const hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+      spark(x, y, hx * 14 * k, hy * 14 * k, i % 5 === 0 ? "255,250,230" : c, rand(1.15, 1.65), 65, 1.8, 2.7);
+    }
+  } else if (style === "star") {
+    const pts = 5, n = 65;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const rMod = 0.52 + 0.48 * Math.abs(Math.cos(a * pts * 0.5));
+      const v = 310 * rMod * k;
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, i % 3 === 0 ? c2 : c, rand(1.0, 1.5), 85, 1.65, 2.6);
+    }
+  } else if (style === "double-ring") {
+    const n = 44;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      spark(x, y, Math.cos(a) * 320 * k, Math.sin(a) * 190 * k, c, 1.25, 75, 1.6, 2.6);
+      spark(x, y, Math.cos(a) * 185 * k, Math.sin(a) * 115 * k, c2, 1.05, 65, 1.7, 2.2);
+    }
+  } else if (style === "crossette") {
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU, v = 240 * k;
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, c, 0.85, 90, 1.5, 3.1, true);
+    }
+  } else {
+    const ring = style === "ring", willow = style === "willow";
+    const n = ring ? 56 : 92;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const v = (ring ? 270 : Math.sqrt(Math.random()) * 340) * k;
+      spark(
+        x, y,
+        Math.cos(a) * v,
+        Math.sin(a) * v * (ring ? 0.55 : 1),
+        willow ? "255,205,90" : i % 4 ? (i % 7 === 0 ? c2 : c) : "255,250,230",
+        willow ? rand(1.7, 2.5) : rand(0.9, 1.4),
+        willow ? 130 : 80,
+        1.6,
+        willow ? 1.7 : 2.6
+      );
+    }
   }
   glows.push({ x, y, c, life: 1 });
-  rim = willow ? "255,205,90" : c;
+  rim = style === "willow" ? "255,205,90" : c;
   rimLevel = 1;
   if (loud) {
     sfx("boom");
     if (!calm) { shake = Math.min(14, shake + 8); flash = 0.14; }
-    if (!ring) crackleIn = Math.max(crackleIn, 0.6);
+    if (style !== "ring") crackleIn = Math.max(crackleIn, 0.6);
   }
 }
 
@@ -369,7 +412,6 @@ function go(next) { phase = next; t = 0; }
 function startPutukan() {
   if (phase !== "idle") return;
   unlockAudio();
-  endedCopy.textContent = DEFAULT_ENDED_COPY;
   video.muted = muted;
   const p = video.play();
   if (p) p.catch(() => {});
@@ -377,8 +419,8 @@ function startPutukan() {
   hero.classList.add("hidden");
   go("windup");
   syncVolume();
-  launch(W * 0.25, H * 0.24);
-  launch(W * 0.74, H * 0.16);
+  launch(W * 0.25, H * 0.24, true, "heart");
+  launch(W * 0.74, H * 0.16, true, "star");
 }
 function updatePlayUI() {
   pauseBadge.classList.toggle("hidden", !(phase === "live" && !ended && video.paused));
@@ -391,9 +433,8 @@ function playVideo() {
     else updatePlayUI();
   });
 }
-function setBadge(isEnded, message = DEFAULT_ENDED_COPY) {
+function setBadge(isEnded) {
   ended = isEnded;
-  endedCopy.textContent = message;
   badge.textContent = isEnded ? "ENDED" : "LIVE";
   badge.classList.toggle("ended", isEnded);
   endScreen.classList.toggle("hidden", !isEnded);
@@ -510,7 +551,7 @@ video.addEventListener("ended", () => {
 });
 video.addEventListener("error", () => {
   if (phase !== "live") return;
-  setBadge(true, "Video unavailable — check assets/video_1.mp4.");
+  setBadge(true);
   updatePlayUI();
 });
 
@@ -521,7 +562,7 @@ function update(dt) {
   const L = layout();
 
   if ((rocketIn -= dt) <= 0) {
-    rocketIn = phase === "idle" ? rand(0.8, 1.5) : phase === "live" ? rand(1.4, 2.4) : rand(0.35, 0.7);
+    rocketIn = phase === "idle" ? rand(0.75, 1.4) : phase === "live" ? rand(1.2, 2.1) : rand(0.32, 0.65);
     launch();
   }
   if (phase === "windup" && t > 0.85) { go("fuse"); sfx("squeak"); }
@@ -532,13 +573,21 @@ function update(dt) {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
     r.vy += r.G * dt; r.x += r.vx * dt; r.y += r.vy * dt;
-    if (Math.random() < 0.5) spark(r.x, r.y, rand(-25, 25), rand(30, 90), "255,190,90", 0.35, 120, 2, 1.4);
+    if (Math.random() < 0.55) spark(r.x, r.y, rand(-25, 25), rand(30, 90), "255,190,90", 0.35, 120, 2, 1.4);
     if (r.vy >= -40) { rockets.splice(i, 1); detonate(r); }
   }
   for (let i = sparks.length - 1; i >= 0; i--) {
     const p = sparks[i], d = Math.exp(-p.drag * dt);
     p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-    if ((p.life -= dt) <= 0) sparks.splice(i, 1);
+    p.life -= dt;
+    if (p.split && p.life <= 0.32) {
+      p.split = false;
+      for (let j = 0; j < 6; j++) {
+        const a = (j / 6) * TAU;
+        spark(p.x, p.y, Math.cos(a) * 110, Math.sin(a) * 110, "255,250,230", 0.42, 120, 2.2, 1.8);
+      }
+    }
+    if (p.life <= 0) sparks.splice(i, 1);
   }
   for (let i = glows.length - 1; i >= 0; i--) if ((glows[i].life -= dt * 1.2) <= 0) glows.splice(i, 1);
 
