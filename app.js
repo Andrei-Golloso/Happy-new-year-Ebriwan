@@ -1,597 +1,640 @@
-﻿const stage = document.getElementById("stage");
-const ctx = stage.getContext("2d");
+﻿const $ = (id) => document.getElementById(id);
+const stage = $("stage"), ctx = stage.getContext("2d");
+const hero = $("heroOverlay"), phone = $("livePhone"), badge = $("liveBadge"), video = $("clipVideo");
+const pauseBadge = $("pauseBadge"), endScreen = $("liveEndedOverlay"), endedCopy = $("endedCopy");
+const playBtn = $("playPauseBtn"), muteBtn = $("unmuteBtn");
+const reactions = $("reactionLayer"), comments = $("commentStream"), input = $("commentInput");
 
-const heroOverlay = document.getElementById("heroOverlay");
-const putukanBtn = document.getElementById("putukanBtn");
-const livePhone = document.getElementById("livePhone");
-const liveBadge = document.getElementById("liveBadge");
-const videoScreen = document.getElementById("videoScreen");
-const clipVideo = document.getElementById("clipVideo");
-const pauseBadge = document.getElementById("pauseBadge");
-const liveEndedOverlay = document.getElementById("liveEndedOverlay");
-const endedReplayBtn = document.getElementById("endedReplayBtn");
-const playPauseBtn = document.getElementById("playPauseBtn");
-const reactionLayer = document.getElementById("reactionLayer");
-const commentStream = document.getElementById("commentStream");
-const commentInput = document.getElementById("commentInput");
-const sendCommentBtn = document.getElementById("sendCommentBtn");
-const unmuteBtn = document.getElementById("unmuteBtn");
-const replayBtn = document.getElementById("replayBtn");
-const viewerCount = document.getElementById("viewerCount");
+const DEFAULT_ENDED_COPY = "New year, same me… but with Claude Pro.";
+const TAU = Math.PI * 2;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pick = (a) => a[(Math.random() * a.length) | 0];
+const lerp = (a, b, p) => a + (b - a) * p;
 
-let W = 0, H = 0;
+let W = 1, H = 1, dpr = 1;
+const cam = { x: 0.5, y: 0.5, z: 1 };
+let phase = "idle", t = 0, clock = 0, ended = false;
+let shake = 0, flash = 0, rocketIn = 0.2, crackleIn = 0, puffIn = 0, feedIn = 0, feedIdx = 0, viewers = 1420;
+let rim = "120,180,255", rimLevel = 0;
+const rockets = [], sparks = [], puffs = [], glows = [];
+const COLORS = ["255,94,72", "80,220,240", "190,242,100", "255,120,180", "255,205,90"];
+
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth;
-  H = window.innerHeight;
-  stage.width = Math.floor(W * dpr);
-  stage.height = Math.floor(H * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const prevW = W, prevH = H;
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = Math.max(1, stage.clientWidth || innerWidth);
+  H = Math.max(1, stage.clientHeight || innerHeight);
+  stage.width = Math.round(W * dpr);
+  stage.height = Math.round(H * dpr);
+  if (phase === "idle" || prevW <= 1 || prevH <= 1) {
+    cam.x = W / 2;
+    cam.y = H / 2;
+  } else {
+    cam.x = (cam.x / prevW) * W;
+    cam.y = (cam.y / prevH) * H;
+  }
 }
-window.addEventListener("resize", resize);
+addEventListener("resize", resize);
 resize();
 
-// Audio SFX
-let audioCtx = null;
-let isAudioUnlocked = false;
-function ensureAudio() {
+/* ---------- audio: every call is optional, so it can never stall the skit ---------- */
+let ac, master, noiseBuf, muted = false;
+function unlockAudio() {
   try {
-    if (!audioCtx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx = new Ctx();
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ac = new AC();
+      master = ac.createGain();
+      master.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-    isAudioUnlocked = true;
-  } catch (_) {}
+    if (ac.state !== "running") ac.resume().catch(() => {});
+  } catch {}
 }
-
-function playKwitisWhistle() {
-  if (!audioCtx || !isAudioUnlocked) return;
+function syncVolume() {
+  video.muted = muted;
+  muteBtn.textContent = muted ? "Unmute" : "Mute";
+  if (master) master.gain.value = muted ? 0 : phase === "live" ? 0.2 : 1;
+}
+function envelope(src, out, vol, dur) {
+  const g = ac.createGain(), now = ac.currentTime;
+  g.gain.setValueAtTime(vol, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  out.connect(g).connect(master);
+  src.start(now);
+  src.stop(now + dur);
+}
+function tone(f0, f1, dur, vol) {
+  const o = ac.createOscillator();
+  o.frequency.setValueAtTime(f0, ac.currentTime);
+  o.frequency.exponentialRampToValueAtTime(f1, ac.currentTime + dur);
+  envelope(o, o, vol, dur);
+}
+function noise(freq, dur, vol) {
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter();
+  s.buffer = noiseBuf;
+  f.type = "bandpass";
+  f.frequency.value = freq;
+  s.connect(f);
+  envelope(s, f, vol, dur);
+}
+function sfx(kind) {
+  if (!ac || ac.state !== "running" || muted) return;
   try {
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(560, now);
-    osc.frequency.exponentialRampToValueAtTime(2650, now + 0.65);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.065, now + 0.1);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
-    osc.connect(g).connect(audioCtx.destination);
-    osc.start(now); osc.stop(now + 0.7);
-  } catch (_) {}
+    if (kind === "whistle") tone(650, 2600, 0.8, 0.045);
+    else if (kind === "boom") { tone(140, 30, 0.6, 0.24); noise(420, 0.7, 0.35); }
+    else if (kind === "squeak") tone(300, 1100, 0.18, 0.09);
+    else noise(rand(2200, 6500), 0.05, rand(0.06, 0.18));
+  } catch {}
 }
 
-function playExplosion(intensity = 1) {
-  if (!audioCtx || !isAudioUnlocked) return;
-  try {
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(135, now);
-    osc.frequency.exponentialRampToValueAtTime(28, now + 0.55);
-    g.gain.setValueAtTime(0.22 * intensity, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-    osc.connect(g).connect(audioCtx.destination);
-    osc.start(now); osc.stop(now + 0.62);
-  } catch (_) {}
+/* ---------- fireworks ---------- */
+function launch(x = W * rand(0.08, 0.92), y = H * rand(0.08, 0.4), loud = phase !== "live") {
+  if (rockets.length > 14) return;
+  const G = 900, y0 = Math.max(H * 0.86, y + 80);
+  const vy = -Math.sqrt(2 * G * (y0 - y)), vx = rand(-35, 35);
+  rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, c: pick(COLORS), style: pick(["chrysanthemum", "willow", "ring"]) });
+  if (loud) sfx("whistle");
 }
-
-// Sky, buildings, cables
-const stars = Array.from({ length: 90 }, () => ({
-  x: Math.random(),
-  y: Math.random() * 0.62,
-  r: 0.6 + Math.random() * 1.6,
-  phase: Math.random() * Math.PI * 2
-}));
-
-const farBuildings = Array.from({ length: 18 }, (_, i) => ({
-  x: i / 18,
-  w: 0.055 + (i % 3) * 0.02,
-  h: 0.16 + ((i * 37) % 14) * 0.015
-}));
-
-const palettes = [
-  ["#ff4d3e", "#ff9e5e", "#fff3a1"],
-  ["#22d3ee", "#67e8f9", "#ecfeff"],
-  ["#a3e635", "#fde047", "#ffffff"],
-  ["#fb7185", "#f43f5e", "#ffe4e6"]
-];
-
-let rockets = [];
-let particles = [];
-let smokes = [];
-let shake = 0;
-let flashAlpha = 0;
-
-function launchKwitis(x = W * (0.14 + Math.random() * 0.72), peakY = H * (0.13 + Math.random() * 0.25)) {
-  const styles = ["chrysanthemum", "willow", "ring"];
-  rockets.push({
-    x,
-    y: H * 0.84,
-    vx: (Math.random() - 0.5) * 2.6,
-    vy: -(11.5 + Math.random() * 3.5),
-    peakY,
-    trail: [],
-    style: styles[Math.floor(Math.random() * styles.length)],
-    colors: palettes[Math.floor(Math.random() * palettes.length)]
-  });
-  playKwitisWhistle();
+function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, w = 2.4) {
+  if (sparks.length < 1500) sparks.push({ x, y, vx, vy, c, life, max: life, g, drag, w });
 }
-
-function detonate(x, y, style, colors) {
-  playExplosion(style === "ring" ? 1.15 : 0.9);
-  shake = Math.min(14, shake + 6.5);
-  flashAlpha = 0.11;
-  const count = style === "ring" ? 48 : 74;
-  for (let i = 0; i < count; i++) {
-    const ang = (Math.PI * 2 * i) / count + (style === "ring" ? 0 : (Math.random() - 0.5) * 0.35);
-    const spd = style === "ring" ? 5.6 : 1.8 + Math.random() * 6.4;
-    particles.push({
-      x, y,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd,
-      gravity: style === "willow" ? 0.15 : 0.085,
-      drag: style === "willow" ? 0.955 : 0.972,
-      life: 1,
-      decay: style === "willow" ? 0.01 : 0.014 + Math.random() * 0.01,
-      color: colors[i % colors.length],
-      size: style === "willow" ? 2.4 : 3.2,
-      trail: []
-    });
+function detonate({ x, y, style, c, loud }) {
+  const ring = style === "ring", willow = style === "willow";
+  const n = ring ? 56 : 90, k = clamp(Math.min(W, H) / 560, 0.7, 1.4);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    const v = (ring ? 270 : Math.sqrt(Math.random()) * 340) * k;
+    spark(x, y, Math.cos(a) * v, Math.sin(a) * v * (ring ? 0.55 : 1),
+      willow ? "255,205,90" : i % 4 ? c : "255,250,230",
+      willow ? rand(1.7, 2.5) : rand(0.9, 1.4), willow ? 130 : 80, 1.6, willow ? 1.7 : 2.6);
+  }
+  glows.push({ x, y, c, life: 1 });
+  rim = willow ? "255,205,90" : c;
+  rimLevel = 1;
+  if (loud) {
+    sfx("boom");
+    if (!calm) { shake = Math.min(14, shake + 8); flash = 0.14; }
+    if (!ring) crackleIn = Math.max(crackleIn, 0.6);
   }
 }
 
-function spawnSmoke(x, y, vx = 0, vy = -1.2) {
-  smokes.push({ x, y, vx, vy, r: 6 + Math.random() * 8, life: 1 });
+/* ---------- scene ---------- */
+function layout() {
+  const s = clamp(Math.min(H / 600, W / 400), 0.7, 1.45);
+  return { s, gy: H * 0.84, fx: W * 0.45, cx: W * 0.8 };
+}
+function runnerX({ s, fx }) {
+  const home = fx - 68 * s;
+  if (phase !== "sprint" && phase !== "pan" && phase !== "live") return home;
+  const p = phase === "sprint" ? clamp(t / 1.4, 0, 1) : 1;
+  return lerp(home, W * 0.08, p * p * (2 - p));
+}
+function path(points, close) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  if (close) ctx.closePath();
+}
+function glow(x, y, r, c, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${c},${a})`);
+  g.addColorStop(1, `rgba(${c},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-// Scene state & Rick Clips timing
-let phase = "idle";
-let phaseTime = 0;
-let kwitisTimer = 0.6;
-let camX = 0;
-let camScale = 1;
-let runnerX = 0.27;
-let runnerSquash = 1;
-let liveEnded = false;
-let commentTimer = null;
-let viewers = 1420;
+function drawSky(gy) {
+  const g = ctx.createLinearGradient(0, 0, 0, gy);
+  g.addColorStop(0, "#04050f");
+  g.addColorStop(0.6, "#111a3d");
+  g.addColorStop(1, "#3a2450");
+  ctx.fillStyle = g;
+  ctx.fillRect(-W, -H, W * 3, H * 3);
+  for (let i = 0; i < 80; i++) {
+    ctx.fillStyle = `rgba(246,245,240,${0.2 + 0.6 * Math.abs(Math.sin(clock * 1.3 + i))})`;
+    ctx.fillRect(((i * 0.61803) % 1) * W, ((i * 0.3779) % 1) * gy * 0.7, 1.6, 1.6);
+  }
+  ctx.globalCompositeOperation = "lighter";
+  for (const l of glows) glow(l.x, l.y, 300, l.c, l.life * 0.22);
+  ctx.globalCompositeOperation = "source-over";
+}
+function drawFireworks() {
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (const r of rockets) {
+    ctx.strokeStyle = "rgba(255,226,140,.8)";
+    ctx.lineWidth = 3;
+    path([[r.x - r.vx * 0.08, r.y - r.vy * 0.08], [r.x, r.y]]);
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(r.x - 2.5, r.y - 5, 5, 9);
+  }
+  for (const p of sparks) {
+    const a = Math.min(1, (p.life / p.max) * 1.6);
+    ctx.strokeStyle = `rgba(${p.c},${a})`;
+    ctx.lineWidth = p.w;
+    path([[p.x - p.vx * 0.06, p.y - p.vy * 0.06], [p.x, p.y + 0.1]]);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+function drawTown({ gy, s }) {
+  const edge = `rgba(${rim},${0.18 + rimLevel * 0.65})`;
+  for (let i = -5; i < 24; i++) {
+    const x = (i * W) / 18, w = W / 18 + 2, h = H * (0.13 + ((i * 37 + 700) % 13) * 0.012);
+    ctx.fillStyle = "#141b3a";
+    ctx.fillRect(x, gy - h, w, h);
+    ctx.fillStyle = edge;
+    ctx.fillRect(x, gy - h, w, 1);
+  }
+  const step = 118 * s;
+  for (let i = 0, x = -W * 0.4; x < W * 1.4; i++, x += step) {
+    const h = (62 + ((i * 53) % 46)) * s, w = step - 8;
+    ctx.fillStyle = "#090c1a";
+    ctx.fillRect(x, gy - h, w, h);
+    path([[x - 6, gy - h], [x + w / 2, gy - h - 28 * s], [x + w + 6, gy - h]], true);
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,196,96,.55)";
+    for (let j = 0; j < 2; j++) if ((i + j) % 3) ctx.fillRect(x + (18 + j * 48) * s, gy - h + 16 * s, 16 * s, 20 * s);
+  }
+  const poles = [W * 0.07, W * 0.94];
+  ctx.strokeStyle = "#03040a";
+  ctx.lineWidth = 7 * s;
+  for (const x of poles) {
+    path([[x, gy], [x, gy - 260 * s]]); ctx.stroke();
+    path([[x - 24 * s, gy - 244 * s], [x + 24 * s, gy - 244 * s]]); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(150,168,215,.3)";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 4; i++) {
+    const y = gy - (244 - i * 13) * s;
+    ctx.beginPath();
+    ctx.moveTo(-W * 0.4, y - 40);
+    ctx.quadraticCurveTo(-W * 0.1, y + 30, poles[0], y);
+    ctx.quadraticCurveTo(W / 2, y + (40 + i * 14) * s, poles[1], y);
+    ctx.quadraticCurveTo(W * 1.15, y + 30, W * 1.4, y - 30);
+    ctx.stroke();
+  }
+  const px = poles[0] + 30 * s, py = gy - 180 * s + Math.sin(clock * 1.6) * 2;
+  glow(px, py, 55 * s, "255,190,80", 0.45);
+  ctx.fillStyle = "#ffcf5c";
+  path(Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * TAU - TAU / 4, r = (i % 2 ? 8 : 20) * s;
+    return [px + Math.cos(a) * r, py + Math.sin(a) * r];
+  }), true);
+  ctx.fill();
+}
+function drawStreet({ gy }) {
+  const g = ctx.createLinearGradient(0, gy, 0, H);
+  g.addColorStop(0, "#1b2038");
+  g.addColorStop(1, "#06070f");
+  ctx.fillStyle = g;
+  ctx.fillRect(-W, gy, W * 3, H * 2);
+  ctx.fillStyle = `rgba(${rim},${0.15 + rimLevel * 0.4})`;
+  ctx.fillRect(-W, gy, W * 3, 2);
+  ctx.globalCompositeOperation = "lighter";
+  for (const l of glows) {
+    ctx.fillStyle = `rgba(${l.c},${l.life * 0.16})`;
+    for (let i = 0; i < 6; i++) {
+      const w = 70 - i * 8;
+      ctx.fillRect(l.x - w / 2 + Math.sin(clock * 6 + i) * 5, gy + 9 + i * 13, w, 3);
+    }
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+function drawFountain({ fx, gy, s }, lit) {
+  ctx.save();
+  ctx.translate(fx, gy);
+  ctx.scale(s, s);
+  if (lit) glow(0, -50, 130, "255,196,80", 0.4 + Math.random() * 0.1);
+  ctx.fillStyle = "#e8352b";
+  path([[-18, 0], [-6, -44], [6, -44], [18, 0]], true);
+  ctx.fill();
+  ctx.strokeStyle = "#05060c";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#ffd45c";
+  path([[-12, -19], [12, -19], [15, -10], [-15, -10]], true);
+  ctx.fill();
+  ctx.restore();
+}
 
-const seedComments = [
-  ["KuyaJun", "Ayan na sinindihan na!"],
-  ["Bea_dev", "Takbo lods HAHAHA"],
-  ["MarcoTV", "HAPPY NEW YEAR EBRIWAN!!"],
-  ["Renz01", "Daming kwitis sa likod 🔥"],
-  ["TitaLina", "New year, same me… but with Claude Pro."],
-  ["Joms_PH", "Mas malinis na yung animation!"]
+/* ---------- stick people (posed facing right, mirrored with f) ---------- */
+function limb([a, b, c], color) {
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.quadraticCurveTo(...b, ...c);
+  ctx.strokeStyle = "#05060c"; ctx.lineWidth = 11; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.stroke();
+}
+function oval(x, y, rx, ry, fill, line = 0) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = fill; ctx.fill();
+  if (line) { ctx.strokeStyle = "#05060c"; ctx.lineWidth = line; ctx.stroke(); }
+}
+function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, armB, armF, shirt = "#fff", face = "calm", prop }) {
+  ctx.save();
+  ctx.translate(x, y);
+  oval(0, 4 * s, 26 * s, 6 * s, "rgba(0,0,0,.5)");
+  ctx.translate(0, -hop * s);
+  ctx.scale(s * f * (2 - sq), s * sq);
+  ctx.lineCap = ctx.lineJoin = "round";
+  const hip = [0, -36 + crouch], neck = [lean, -70 + crouch * 1.4];
+  const hx = lean * 1.3, hy = -91 + crouch * 1.5, sh = [neck[0], neck[1] + 6];
+  legs = legs || [[[-9, -18], [-13, 0]], [[9, -18], [13, 0]]];
+  for (const [knee, foot] of legs) limb([hip, knee, foot], "#fff");
+  limb([sh, ...armB], "#c9d2e8");
+  limb([hip, [lean * 0.3, -54 + crouch], neck], shirt);
+  oval(hx, hy, 21, 22, "#fff", 4);
+  ctx.strokeStyle = "#05060c"; ctx.lineWidth = 3;
+  for (let i = -1; i < 2; i++) { path([[hx + i * 6, hy - 21], [hx + i * 9 - 3, hy - 30]]); ctx.stroke(); }
+  for (const ex of [hx + 3, hx + 14]) {
+    if (face === "shock") { oval(ex, hy - 4, 6, 8, "#fff", 2); oval(ex + 1, hy - 4, 2, 2, "#05060c"); }
+    else if (face === "laugh") { path([[ex - 4, hy - 2], [ex, hy - 7], [ex + 4, hy - 2]]); ctx.stroke(); }
+    else oval(ex, hy - 4, 2.6, 3.2, "#05060c");
+  }
+  if (face === "shock") oval(hx + 9, hy + 11, 5, 7, "#05060c");
+  else if (face === "laugh") { ctx.beginPath(); ctx.arc(hx + 9, hy + 7, 7, 0, Math.PI); ctx.fillStyle = "#05060c"; ctx.fill(); }
+  else { path([[hx + 4, hy + 9], [hx + 14, hy + 8]]); ctx.stroke(); }
+  limb([sh, ...armF], "#fff");
+  if (prop) prop(armF[1]);
+  ctx.restore();
+}
+const lighter = ([x, y]) => {
+  oval(x + 3, y, 5, 4, "#80e8ff", 2);
+  oval(x + 9, y - 5 - Math.random() * 3, 3, 6, "#ffd45c");
+};
+const camPhone = ([x, y]) => {
+  ctx.fillStyle = "#05060c"; ctx.fillRect(x - 7, y - 20, 15, 28);
+  ctx.fillStyle = "#80e8ff"; ctx.fillRect(x - 4.5, y - 17, 10, 21);
+  oval(x + 1, y - 12, 2.5, 2.5, "#ff3b2f");
+};
+function shout(text, x, y, size, color = "#fff") {
+  ctx.font = `${size}px "Bebas Neue", Impact, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#05060c"; ctx.lineWidth = 6; ctx.strokeText(text, x, y);
+  ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+
+function drawCast(L) {
+  const { s, gy, fx, cx } = L, x = runnerX(L);
+  const breathe = 1 + Math.sin(clock * 3) * 0.02;
+  if (phase === "idle") {
+    person(x, gy, s, { sq: breathe, shirt: "#ff5a4f", armB: [[-16, -52], [-14, -36]], armF: [[18, -50], [30, -48]], prop: lighter });
+  } else if (phase === "windup") {
+    const rear = t < 0.28, p = clamp((t - 0.28) / 0.4, 0, 1);
+    person(x, gy, s, {
+      shirt: "#ff5a4f", lean: rear ? -10 * (t / 0.28) : lerp(-10, 20, p), crouch: rear ? 0 : 13 * p,
+      sq: rear ? 1.08 : lerp(1.08, 0.88, p), armB: [[-24, -54], [-30, -40]],
+      armF: rear ? [[6, -46], [12, -52]] : [[lerp(10, 36, p), -36], [lerp(14, 52, p), lerp(-50, -34, p)]], prop: lighter
+    });
+  } else if (phase === "fuse") {
+    const p = clamp(t / 0.5, 0, 1), jump = Math.sin(p * Math.PI);
+    person(x, gy, s, {
+      shirt: "#ff5a4f", face: "shock", hop: jump * 34, sq: 1 + 0.28 * jump, lean: -10,
+      armB: [[-34, -70], [-30, -104]], armF: [[30, -72], [30, -108]]
+    });
+    shout("!", x, gy - 155 * s, 46 * s, "#ffd45c");
+  } else if (phase === "sprint") {
+    const c = t * 23, step = (o) => [[Math.sin(c + o) * 15 + 9, -20], [Math.sin(c + o) * 30, -Math.max(0, Math.cos(c + o)) * 22]];
+    person(x, gy, s, {
+      f: -1, shirt: "#ff5a4f", face: "shock", lean: 18, sq: 1 + Math.sin(c * 2) * 0.07, hop: Math.abs(Math.sin(c)) * 9,
+      legs: [step(0), step(Math.PI)],
+      armB: [[-12, -84], [-22 + Math.cos(c) * 16, -100 + Math.sin(c) * 14]],
+      armF: [[38, -76], [42 + Math.sin(c) * 14, -100 + Math.cos(c) * 16]]
+    });
+    shout("TAKBO!", x + 60 * s, gy - 150 * s - Math.sin(t * 30) * 3, 40 * s, "#bef264");
+  } else {
+    person(x, gy, s, { sq: breathe, shirt: "#ff5a4f", face: "shock", armB: [[-20, -48], [-22, -32]], armF: [[20, -48], [22, -32]] });
+  }
+  const laughing = phase !== "idle" && phase !== "windup";
+  person(cx, gy, s, {
+    f: -1, shirt: "#80e8ff", face: laughing ? "laugh" : "calm", sq: laughing ? 1 + Math.sin(clock * 15) * 0.04 : breathe,
+    armB: [[-14, -50], [-8, -36]], armF: [[24, -52], [32, -74]], prop: camPhone
+  });
+}
+
+/* ---------- skit state machine ---------- */
+function go(next) { phase = next; t = 0; }
+function startPutukan() {
+  if (phase !== "idle") return;
+  unlockAudio();
+  endedCopy.textContent = DEFAULT_ENDED_COPY;
+  video.muted = muted;
+  const p = video.play();
+  if (p) p.catch(() => {});
+  video.pause();
+  hero.classList.add("hidden");
+  go("windup");
+  syncVolume();
+  launch(W * 0.25, H * 0.24);
+  launch(W * 0.74, H * 0.16);
+}
+function updatePlayUI() {
+  pauseBadge.classList.toggle("hidden", !(phase === "live" && !ended && video.paused));
+  playBtn.textContent = video.paused ? "Play" : "Pause";
+}
+function playVideo() {
+  const p = video.play();
+  if (p) p.catch((err) => {
+    if (err.name === "NotAllowedError" && !muted) { muted = true; syncVolume(); playVideo(); }
+    else updatePlayUI();
+  });
+}
+function setBadge(isEnded, message = DEFAULT_ENDED_COPY) {
+  ended = isEnded;
+  endedCopy.textContent = message;
+  badge.textContent = isEnded ? "ENDED" : "LIVE";
+  badge.classList.toggle("ended", isEnded);
+  endScreen.classList.toggle("hidden", !isEnded);
+}
+function clearFeed() {
+  comments.textContent = reactions.textContent = input.value = "";
+  viewers = 1420; feedIdx = 0; feedIn = 0;
+  $("viewerCount").textContent = "👁 1.4K";
+  $("liveTimer").textContent = "0:00";
+}
+function startFeed() {
+  clearFeed();
+  setBadge(false);
+  video.currentTime = 0;
+  syncVolume();
+  playVideo();
+}
+function openLive() {
+  go("live");
+  phone.classList.remove("hidden");
+  void phone.offsetWidth;
+  phone.classList.add("open");
+  startFeed();
+}
+function reset() {
+  go("idle");
+  video.pause();
+  video.currentTime = 0;
+  setBadge(false);
+  clearFeed();
+  phone.classList.remove("open");
+  phone.classList.add("hidden");
+  pauseBadge.classList.add("hidden");
+  hero.classList.remove("hidden");
+  rockets.length = sparks.length = puffs.length = glows.length = 0;
+  shake = flash = crackleIn = 0;
+  Object.assign(cam, { x: W / 2, y: H / 2, z: 1 });
+  syncVolume();
+}
+function togglePlay() {
+  if (phase !== "live") return;
+  if (ended) return startFeed();
+  video.paused ? playVideo() : video.pause();
+}
+
+/* ---------- live feed ---------- */
+const SEED = [
+  ["KuyaJun", "Ayan na sinindihan na!"], ["Bea_dev", "TAKBO LODS HAHAHA"], ["MarcoTV", "HAPPY NEW YEAR EBRIWAN!!"],
+  ["Renz01", "Daming kwitis sa likod 🔥"], ["TitaLina", "Anak ingat sa paputok!"], ["Joms_PH", "New year, same me… but with Claude Pro."]
 ];
-
-function pushComment(author, text) {
-  const el = document.createElement("div");
+function comment(author, text) {
+  const el = document.createElement("div"), who = document.createElement("span");
   el.className = "comment-item";
-  el.innerHTML = `<span class="comment-author">${author}</span><span>${text}</span>`;
-  commentStream.appendChild(el);
-  while (commentStream.children.length > 5) commentStream.removeChild(commentStream.firstChild);
+  who.className = "comment-author";
+  who.textContent = author;
+  el.append(who, document.createTextNode(text));
+  comments.append(el);
+  while (comments.children.length > 5) comments.firstChild.remove();
 }
-
-function spawnReaction(emoji) {
+function react(emoji) {
+  if (reactions.children.length > 24) return;
   const el = document.createElement("span");
   el.className = "floating-emoji";
   el.textContent = emoji;
-  el.style.left = `${18 + Math.random() * 68}%`;
-  reactionLayer.appendChild(el);
-  setTimeout(() => el.remove(), 2100);
+  el.style.left = `${rand(55, 85)}%`;
+  el.style.setProperty("--drift", `${rand(-30, 20)}px`);
+  el.onanimationend = () => el.remove();
+  reactions.append(el);
+}
+function send() {
+  const text = input.value.trim();
+  if (!text || phase !== "live") return;
+  comment("You", text);
+  react("🔥");
+  input.value = "";
 }
 
-function startLiveFeed() {
-  commentStream.innerHTML = "";
-  pushComment(seedComments[0][0], seedComments[0][1]);
-  let idx = 1;
-  clearInterval(commentTimer);
-  commentTimer = setInterval(() => {
-    if (liveEnded) return;
-    const [a, t] = seedComments[idx % seedComments.length];
-    pushComment(a, t);
-    spawnReaction(["🔥", "😂", "❤️", "🤯"][idx % 4]);
-    viewers += Math.floor(Math.random() * 19);
-    viewerCount.textContent = `${(viewers / 1000).toFixed(1)}K watching`;
-    idx++;
-  }, 1500);
-}
+/* ---------- input ---------- */
+const skyLaunch = (e) => launch((e.clientX - W / 2) / cam.z + cam.x, Math.min((e.clientY - H / 2) / cam.z + cam.y, H * 0.62), true);
+stage.addEventListener("pointerdown", skyLaunch);
+phone.addEventListener("pointerdown", (e) => { if (e.target === phone) skyLaunch(e); });
+addEventListener("pointerdown", unlockAudio, true);
+$("putukanBtn").addEventListener("click", startPutukan);
+$("videoScreen").addEventListener("click", (e) => { if (!e.target.closest("button")) !ended && togglePlay(); });
+playBtn.addEventListener("click", togglePlay);
+muteBtn.addEventListener("click", () => { muted = !muted; syncVolume(); });
+$("replayBtn").addEventListener("click", reset);
+$("endedReplayBtn").addEventListener("click", startFeed);
+$("sendCommentBtn").addEventListener("click", send);
+input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+document.querySelectorAll(".react-btn").forEach((b) => b.addEventListener("click", () => react(b.dataset.emoji)));
+addEventListener("click", (e) => { if (e.detail > 0) e.target.closest("button")?.blur(); });
+addEventListener("keydown", (e) => {
+  if (e.target === input || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  unlockAudio();
+  const k = e.key.toLowerCase();
+  if (k === "m") { muted = !muted; syncVolume(); }
+  else if (k === "r") reset();
+  else if (k === "k" || (e.code === "Space" && !e.target.closest("button"))) {
+    e.preventDefault();
+    phase === "idle" ? startPutukan() : togglePlay();
+  }
+});
+video.addEventListener("volumechange", () => {
+  muted = video.muted;
+  muteBtn.textContent = muted ? "Unmute" : "Mute";
+});
+video.addEventListener("play", updatePlayUI);
+video.addEventListener("pause", updatePlayUI);
+video.addEventListener("ended", () => {
+  if (phase !== "live") return;
+  setBadge(true);
+  updatePlayUI();
+});
+video.addEventListener("error", () => {
+  if (phase !== "live") return;
+  setBadge(true, "Video unavailable — check assets/video_1.mp4.");
+  updatePlayUI();
+});
 
-function toggleVideoPlayback() {
-  if (livePhone.classList.contains("hidden") || liveEnded) return;
-  if (clipVideo.paused) {
-    clipVideo.play().catch(() => {});
-    pauseBadge.classList.add("hidden");
-    playPauseBtn.textContent = "Pause";
+/* ---------- loop ---------- */
+function update(dt) {
+  clock += dt;
+  t += dt;
+  const L = layout();
+
+  if ((rocketIn -= dt) <= 0) {
+    rocketIn = phase === "idle" ? rand(0.8, 1.5) : phase === "live" ? rand(1.4, 2.4) : rand(0.35, 0.7);
+    launch();
+  }
+  if (phase === "windup" && t > 0.85) { go("fuse"); sfx("squeak"); }
+  else if (phase === "fuse" && t > 0.55) go("sprint");
+  else if (phase === "sprint" && t > 1.4) go("pan");
+  else if (phase === "pan" && t > 0.95) openLive();
+
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    r.vy += r.G * dt; r.x += r.vx * dt; r.y += r.vy * dt;
+    if (Math.random() < 0.5) spark(r.x, r.y, rand(-25, 25), rand(30, 90), "255,190,90", 0.35, 120, 2, 1.4);
+    if (r.vy >= -40) { rockets.splice(i, 1); detonate(r); }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i], d = Math.exp(-p.drag * dt);
+    p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if ((p.life -= dt) <= 0) sparks.splice(i, 1);
+  }
+  for (let i = glows.length - 1; i >= 0; i--) if ((glows[i].life -= dt * 1.2) <= 0) glows.splice(i, 1);
+
+  const fountain = phase === "fuse" || phase === "sprint" || phase === "pan";
+  if (fountain) {
+    const n = 260 * dt + Math.random();
+    for (let i = 1; i < n; i++) spark(L.fx, L.gy - 44 * L.s, rand(-110, 110) * L.s, rand(-520, -200) * L.s, pick(["255,215,110", "255,250,230", "80,220,240"]), rand(0.4, 0.9), 520, 0.6, 2);
+    crackleIn = Math.max(crackleIn, 0.1);
+  }
+  if (crackleIn > 0) { crackleIn -= dt; if (Math.random() < dt * 30) sfx("crackle"); }
+
+  if ((puffIn -= dt) <= 0 && phase !== "idle" && phase !== "live") {
+    puffIn = 0.07;
+    const x = runnerX(L);
+    if (fountain) puffs.push({ x: L.fx + rand(-12, 12), y: L.gy - 55 * L.s, vx: rand(-25, 25), vy: rand(-70, -35), r: 9 * L.s, life: 1 });
+    if (phase === "sprint" && t < 1.3) {
+      puffs.push({ x: x + 30 * L.s, y: L.gy - 6, vx: rand(30, 90), vy: rand(-30, -5), r: 7 * L.s, life: 0.8 });
+      puffs.push({ x, y: L.gy - 105 * L.s, vx: rand(60, 140), vy: rand(-90, -30), r: 4 * L.s, life: 0.6, sweat: true });
+    }
+  }
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.sweat) p.vy += 420 * dt; else p.r += 18 * dt;
+    if ((p.life -= dt * 1.1) <= 0) puffs.splice(i, 1);
+  }
+
+  if (phase === "pan") {
+    const p = clamp(t / 0.95, 0, 1), c = 2.6;
+    const e = p < 0.5 ? (4 * p * p * ((c + 1) * 2 * p - c)) / 2 : ((2 * p - 2) ** 2 * ((c + 1) * (2 * p - 2) + c) + 2) / 2;
+    cam.x = lerp(W / 2, L.cx - 32 * L.s, e);
+    cam.y = lerp(H / 2, L.gy - 84 * L.s, e);
+    cam.z = calm ? 1 : 1 + 3.2 * e;
   } else {
-    clipVideo.pause();
-    pauseBadge.classList.remove("hidden");
-    playPauseBtn.textContent = "Play";
-  }
-}
-
-function startPutukan() {
-  if (phase !== "idle") return;
-  ensureAudio();
-  phase = "lighting";
-  phaseTime = 0;
-  heroOverlay.classList.add("hidden");
-  launchKwitis(W * 0.52, H * 0.22);
-  setTimeout(() => launchKwitis(W * 0.28, H * 0.28), 260);
-}
-
-function resetScene() {
-  phase = "idle";
-  phaseTime = 0;
-  camX = 0;
-  camScale = 1;
-  runnerX = 0.27;
-  runnerSquash = 1;
-  liveEnded = false;
-  clearInterval(commentTimer);
-  liveBadge.textContent = "LIVE";
-  liveBadge.classList.remove("ended");
-  liveEndedOverlay.classList.add("hidden");
-  heroOverlay.classList.remove("hidden");
-  livePhone.classList.remove("open");
-  livePhone.classList.add("hidden");
-  pauseBadge.classList.add("hidden");
-  playPauseBtn.textContent = "Pause";
-  clipVideo.pause();
-  clipVideo.currentTime = 0;
-}
-
-putukanBtn.addEventListener("click", (e) => { e.stopPropagation(); startPutukan(); });
-stage.addEventListener("click", (e) => { ensureAudio(); launchKwitis(e.clientX, Math.min(e.clientY, H * 0.52)); });
-videoScreen.addEventListener("click", (e) => { e.stopPropagation(); toggleVideoPlayback(); });
-playPauseBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleVideoPlayback(); });
-replayBtn.addEventListener("click", resetScene);
-endedReplayBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  liveEnded = false;
-  liveBadge.textContent = "LIVE";
-  liveBadge.classList.remove("ended");
-  liveEndedOverlay.classList.add("hidden");
-  clipVideo.currentTime = 0;
-  clipVideo.muted = !isAudioUnlocked;
-  clipVideo.play().catch(() => {});
-  startLiveFeed();
-});
-unmuteBtn.addEventListener("click", () => { ensureAudio(); clipVideo.muted = false; clipVideo.play().catch(() => {}); });
-document.querySelectorAll(".react-btn").forEach((b) => b.addEventListener("click", () => spawnReaction(b.dataset.emoji)));
-
-function sendComment() {
-  const val = commentInput.value.trim();
-  if (!val) return;
-  pushComment("You", val);
-  spawnReaction("🔥");
-  commentInput.value = "";
-}
-sendCommentBtn.addEventListener("click", sendComment);
-commentInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendComment(); });
-
-clipVideo.addEventListener("ended", () => {
-  liveEnded = true;
-  clearInterval(commentTimer);
-  liveBadge.textContent = "ENDED";
-  liveBadge.classList.add("ended");
-  pauseBadge.classList.add("hidden");
-  playPauseBtn.textContent = "Play";
-  liveEndedOverlay.classList.remove("hidden");
-});
-
-window.addEventListener("keydown", (e) => {
-  if (document.activeElement === commentInput) return;
-  if (e.code === "Space" || e.key.toLowerCase() === "k") {
-    if (!livePhone.classList.contains("hidden") && !liveEnded) { e.preventDefault(); toggleVideoPlayback(); }
-    else if (phase === "idle") { e.preventDefault(); startPutukan(); }
-  } else if (e.key.toLowerCase() === "m") { clipVideo.muted = !clipVideo.muted; }
-  else if (e.key.toLowerCase() === "r") { resetScene(); }
-});
-
-function drawEnvironment(groundY, nowSec) {
-  const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-  sky.addColorStop(0, "#05070e");
-  sky.addColorStop(0.55, "#0d1326");
-  sky.addColorStop(1, "#181d33");
-  ctx.fillStyle = sky;
-  ctx.fillRect(-W, -H, W * 3, H * 2);
-
-  // Twinkling stars
-  for (const s of stars) {
-    const a = 0.25 + 0.75 * Math.abs(Math.sin(nowSec * 1.8 + s.phase));
-    ctx.fillStyle = `rgba(246,245,240,${a.toFixed(2)})`;
-    ctx.beginPath(); ctx.arc(s.x * W, s.y * groundY, s.r, 0, Math.PI * 2); ctx.fill();
+    const k = 1 - Math.exp(-5 * dt);
+    cam.x = lerp(cam.x, W / 2, k); cam.y = lerp(cam.y, H / 2, k); cam.z = lerp(cam.z, 1, k);
   }
 
-  // Rim-lit Philippine skyline silhouettes
-  for (const b of farBuildings) {
-    const bx = b.x * W;
-    const bw = b.w * W;
-    const bh = b.h * H;
-    ctx.fillStyle = "#0b0f1d";
-    ctx.fillRect(bx, groundY - bh, bw, bh);
-    ctx.fillStyle = "rgba(34, 211, 238, 0.14)";
-    ctx.fillRect(bx, groundY - bh, bw, 2);
+  if (phase === "live" && !ended && !video.paused) {
+    const sec = Math.floor(video.currentTime);
+    $("liveTimer").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    if ((feedIn -= dt) <= 0) {
+      feedIn = 1.3;
+      comment(...SEED[feedIdx % SEED.length]);
+      react(["🔥", "😂", "❤️", "🤯"][feedIdx++ % 4]);
+      viewers += (rand(20, 90)) | 0;
+      $("viewerCount").textContent = `👁 ${(viewers / 1000).toFixed(1)}K`;
+    }
   }
-
-  // Overhead electric cables
-  ctx.strokeStyle = "rgba(167, 180, 204, 0.16)";
-  ctx.lineWidth = 1.2;
-  for (let i = 0; i < 2; i++) {
-    const y0 = groundY - H * (0.34 + i * 0.07);
-    ctx.beginPath();
-    ctx.moveTo(-W * 0.2, y0);
-    ctx.quadraticCurveTo(W * 0.5, y0 + 36, W * 1.2, y0 - 8);
-    ctx.stroke();
-  }
-
-  // Asphalt street & center line
-  const road = ctx.createLinearGradient(0, groundY, 0, H + 120);
-  road.addColorStop(0, "#121726");
-  road.addColorStop(1, "#070910");
-  ctx.fillStyle = road;
-  ctx.fillRect(-W, groundY, W * 3, H - groundY + 140);
-
-  ctx.strokeStyle = "rgba(255, 209, 102, 0.28)";
-  ctx.setLineDash([24, 22]);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-W * 0.5, groundY + 34);
-  ctx.lineTo(W * 1.6, groundY + 34);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  rimLevel *= Math.exp(-2.5 * dt);
+  shake *= Math.exp(-7 * dt);
+  flash *= Math.exp(-9 * dt);
 }
 
-function drawFountain(x, y, lit, nowSec) {
+function draw() {
+  const L = layout(), fountain = phase === "fuse" || phase === "sprint" || phase === "pan";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.save();
-  ctx.translate(x, y);
-
-  // Ground glow
-  if (lit) {
-    const rad = ctx.createRadialGradient(0, -35, 6, 0, -35, 110);
-    rad.addColorStop(0, "rgba(255, 196, 61, 0.35)");
-    rad.addColorStop(1, "rgba(255, 59, 47, 0)");
-    ctx.fillStyle = rad;
-    ctx.beginPath(); ctx.arc(0, -35, 110, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(W / 2 + rand(-shake, shake) / 2, H / 2 + rand(-shake, shake) / 2);
+  ctx.scale(cam.z, cam.z);
+  ctx.translate(-cam.x, -cam.y);
+  drawSky(L.gy);
+  drawTown(L);
+  drawStreet(L);
+  drawFireworks();
+  drawFountain(L, fountain);
+  drawCast(L);
+  for (const p of puffs) {
+    ctx.globalAlpha = Math.min(1, p.life);
+    if (p.sweat) oval(p.x, p.y, p.r * 0.7, p.r, "#9beaff", 2);
+    else oval(p.x, p.y, p.r, p.r * 0.85, "rgba(205,212,232,.45)", 1.5);
   }
-
-  // Cone body
-  const grad = ctx.createLinearGradient(-22, 0, 22, 0);
-  grad.addColorStop(0, "#991b1b");
-  grad.addColorStop(0.5, "#ff3b2f");
-  grad.addColorStop(1, "#7f1d1d");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.moveTo(-22, 0); ctx.lineTo(-8, -56); ctx.lineTo(8, -56); ctx.lineTo(22, 0);
-  ctx.closePath();
-  ctx.fill();
-
-  if (lit) {
-    const pulse = 9 + Math.sin(nowSec * 45) * 4;
-    ctx.fillStyle = "#fef08a";
-    ctx.beginPath(); ctx.arc(0, -58, pulse, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.globalAlpha = 1;
   ctx.restore();
-}
 
-function drawRickCharacter(x, y, { facing = 1, run = 0, lighter = false, phone = false, panic = false, squash = 1 }) {
-  ctx.save();
-  ctx.translate(x, y);
-
-  // Contact shadow
-  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-  ctx.beginPath(); ctx.ellipse(0, 5, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
-
-  const hop = Math.abs(Math.sin(run)) * (panic ? 13 : 2.5);
-  ctx.translate(0, -hop);
-  ctx.scale(1 / Math.sqrt(squash), squash);
-
-  const lean = panic ? 0.24 * facing : 0;
-  ctx.rotate(lean);
-
-  ctx.strokeStyle = "#06080e";
-  ctx.lineWidth = 10;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  const swing = Math.sin(run) * (panic ? 28 : 4);
-  // Legs
-  ctx.beginPath();
-  ctx.moveTo(0, -34); ctx.lineTo(-swing, 0);
-  ctx.moveTo(0, -34); ctx.lineTo(swing, 0);
-  ctx.stroke();
-
-  // Torso
-  ctx.beginPath(); ctx.moveTo(0, -70); ctx.lineTo(0, -34); ctx.stroke();
-
-  // Arms
-  ctx.beginPath();
-  if (lighter) {
-    ctx.moveTo(0, -58); ctx.lineTo(30 * facing, -44);
-    ctx.stroke();
-    ctx.fillStyle = "#ff5247";
-    ctx.beginPath(); ctx.arc(36 * facing, -46, 7, 0, Math.PI * 2); ctx.fill();
-  } else if (phone) {
-    ctx.moveTo(0, -58); ctx.lineTo(22 * facing, -72);
-    ctx.stroke();
-    ctx.fillStyle = "#22d3ee";
-    ctx.fillRect(20 * facing - 6, -88, 12, 20);
-  } else if (panic) {
-    ctx.moveTo(0, -58); ctx.lineTo(-24 * facing, -82);
-    ctx.moveTo(0, -58); ctx.lineTo(24 * facing, -88);
-    ctx.stroke();
-  } else {
-    ctx.moveTo(0, -58); ctx.lineTo(-15, -38);
-    ctx.moveTo(0, -58); ctx.lineTo(15, -38);
-    ctx.stroke();
+  if (phase === "pan" && t > 0.35 && !calm) {
+    ctx.strokeStyle = "rgba(255,255,255,.35)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 22; i++) {
+      const y = rand(0, H), x = rand(-W * 0.2, W);
+      path([[x, y], [x + rand(60, 220), y]]);
+      ctx.stroke();
+    }
   }
-
-  // Head
-  ctx.fillStyle = "#ffffff";
-  ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.arc(0, -90, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-  // Expressive eyes
-  ctx.fillStyle = "#06080e";
-  const eyeShift = 5 * facing;
-  ctx.beginPath();
-  ctx.arc(eyeShift - 4.5, -93, panic ? 3.4 : 2.6, 0, Math.PI * 2);
-  ctx.arc(eyeShift + 4.5, -93, panic ? 3.4 : 2.6, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
+  if (flash > 0.005) {
+    ctx.fillStyle = `rgba(255,244,214,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 }
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = clamp((now - last) / 1000, 0, 0.05);
   last = now;
-  const nowSec = now / 1000;
-  if (phase !== "idle") phaseTime += dt;
-
-  // Background kwitis cadence
-  kwitisTimer += dt;
-  if (kwitisTimer > (phase === "idle" ? 1.85 : 1.15)) {
-    kwitisTimer = 0;
-    launchKwitis();
-  }
-
-  // Phase progression
-  if (phase === "lighting" && phaseTime > 0.65) {
-    phase = "sprint";
-    runnerSquash = 1.18;
-  }
-  if (phase === "sprint") {
-    runnerX -= 0.23 * dt;
-    runnerSquash += (1 - runnerSquash) * Math.min(1, dt * 14);
-    if (Math.random() < 0.45) spawnSmoke(runnerX * W + 24, H * 0.84 - 6, 1.4, -0.8);
-    if (phaseTime > 1.95) phase = "pan";
-  }
-  if (phase === "pan") {
-    const targetX = W * 0.84 - W * 0.56;
-    camX += (targetX - camX) * Math.min(1, dt * 4.2);
-    camScale += (1.35 - camScale) * Math.min(1, dt * 3.1);
-    if (phaseTime > 3.05) {
-      phase = "live";
-      liveEnded = false;
-      liveBadge.textContent = "LIVE";
-      liveBadge.classList.remove("ended");
-      liveEndedOverlay.classList.add("hidden");
-      livePhone.classList.remove("hidden");
-      requestAnimationFrame(() => livePhone.classList.add("open"));
-      clipVideo.currentTime = 0;
-      clipVideo.muted = !isAudioUnlocked;
-      clipVideo.play().catch(() => { clipVideo.muted = true; clipVideo.play().catch(() => {}); });
-      startLiveFeed();
-    }
-  }
-
-  const groundY = H * 0.84;
-  const shakeX = shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
-  const shakeY = shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
-  shake *= Math.pow(0.08, dt);
-
-  ctx.save();
-  ctx.translate(W / 2 + shakeX, H / 2 + shakeY);
-  ctx.scale(camScale, camScale);
-  ctx.translate(-W / 2 - camX, -H / 2);
-
-  drawEnvironment(groundY, nowSec);
-
-  // Smoke puffs
-  for (let i = smokes.length - 1; i >= 0; i--) {
-    const sm = smokes[i];
-    sm.x += sm.vx; sm.y += sm.vy; sm.r += 0.35; sm.life -= 0.022;
-    if (sm.life <= 0) { smokes.splice(i, 1); continue; }
-    ctx.fillStyle = `rgba(180, 192, 214, ${(sm.life * 0.22).toFixed(3)})`;
-    ctx.beginPath(); ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // Rockets with glowing trails
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  for (let i = rockets.length - 1; i >= 0; i--) {
-    const r = rockets[i];
-    r.trail.push({ x: r.x, y: r.y });
-    if (r.trail.length > 12) r.trail.shift();
-    r.x += r.vx; r.y += r.vy; r.vy += 0.14;
-
-    ctx.strokeStyle = "rgba(255, 236, 153, 0.72)";
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    r.trail.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(r.x, r.y, 3.5, 0, Math.PI * 2); ctx.fill();
-
-    if (r.y <= r.peakY || r.vy >= -0.8) {
-      detonate(r.x, r.y, r.style, r.colors);
-      rockets.splice(i, 1);
-    }
-  }
-
-  // Burst particles with ribbon trails
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.trail.push({ x: p.x, y: p.y });
-    if (p.trail.length > 5) p.trail.shift();
-    p.vx *= p.drag;
-    p.vy = p.vy * p.drag + p.gravity;
-    p.x += p.vx; p.y += p.vy;
-    p.life -= p.decay;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
-
-    ctx.globalAlpha = p.life;
-    ctx.strokeStyle = p.color;
-    ctx.lineWidth = p.size * 0.75;
-    ctx.beginPath();
-    p.trail.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const lit = phase !== "idle";
-  const fountainX = W * 0.37;
-  drawFountain(fountainX, groundY, lit, nowSec);
-
-  if (lit) {
-    for (let i = 0; i < 6; i++) {
-      particles.push({
-        x: fountainX, y: groundY - 58,
-        vx: (Math.random() - 0.5) * 9,
-        vy: -7 - Math.random() * 9,
-        gravity: 0.26, drag: 0.99,
-        life: 0.95, decay: 0.032,
-        color: i % 2 ? "#22d3ee" : "#fde047",
-        size: 2.5, trail: []
-      });
-    }
-  }
-
-  if (phase === "idle") {
-    drawRickCharacter(runnerX * W, groundY, { facing: 1 });
-  } else if (phase === "lighting") {
-    drawRickCharacter(fountainX - 44, groundY, { facing: 1, lighter: true });
-  } else {
-    drawRickCharacter(runnerX * W, groundY, { facing: -1, panic: true, run: phaseTime * 19, squash: runnerSquash });
-  }
-
-  drawRickCharacter(W * 0.84, groundY, { facing: -1, phone: true });
-
-  if (flashAlpha > 0.005) {
-    ctx.fillStyle = `rgba(255, 244, 214, ${flashAlpha.toFixed(3)})`;
-    ctx.fillRect(-W, -H, W * 3, H * 2);
-    flashAlpha *= 0.88;
-  }
-
-  ctx.restore();
+  update(dt);
+  draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

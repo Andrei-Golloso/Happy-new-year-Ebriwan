@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Happy New Year Ebriwan</title>
+  <meta name="claude:search" content="A New Year comedy web skit: tap the night sky to launch kwitis fireworks, press Putukan mo na, watch a stickman light a fountain and sprint, then zoom into a mock Facebook Live phone feed." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -25,18 +26,19 @@
       <div class="phone-bezel">
         <div class="phone-header">
           <span class="live-dot" id="liveBadge">LIVE</span>
-          <span class="viewer-count" id="viewerCount">1.4K watching</span>
+          <span class="viewer-count" id="viewerCount">👁 1.4K</span>
+          <span class="live-timer" id="liveTimer">0:00</span>
           <button id="playPauseBtn" class="mini-btn" type="button" title="Space or Click Video">Pause</button>
-          <button id="unmuteBtn" class="mini-btn" type="button">Unmute</button>
-          <button id="replayBtn" class="mini-btn" type="button">Replay</button>
+          <button id="unmuteBtn" class="mini-btn" type="button">Mute</button>
+          <button id="replayBtn" class="mini-btn" type="button">Reset</button>
         </div>
 
         <div class="screen" id="videoScreen" title="Click or press Space to Pause/Play">
-          <video id="clipVideo" src="assets/video_1.mp4" playsinline preload="auto"></video>
-          <div id="pauseBadge" class="pause-badge hidden">Paused (Space / Click)</div>
+          <video id="clipVideo" src="assets/video_1.mp4" playsinline preload="auto" disablepictureinpicture></video>
+          <div id="pauseBadge" class="pause-badge hidden">❚❚ Paused<small>Tap or press Space</small></div>
           <div id="liveEndedOverlay" class="live-ended hidden">
             <p class="ended-tag">LIVE ENDED</p>
-            <p class="ended-copy">New year, same me… but with Claude Pro.</p>
+            <p class="ended-copy" id="endedCopy">New year, same me… but with Claude Pro.</p>
             <button id="endedReplayBtn" class="cta small-cta" type="button">Watch Again</button>
           </div>
           <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
@@ -48,7 +50,7 @@
           <button class="react-btn" data-emoji="😂" type="button">😂</button>
           <button class="react-btn" data-emoji="❤️" type="button">❤️</button>
           <button class="react-btn" data-emoji="🤯" type="button">🤯</button>
-          <input id="commentInput" class="comment-input" type="text" maxlength="80" placeholder="Write a comment..." />
+          <input id="commentInput" class="comment-input" type="text" aria-label="Write a comment" maxlength="80" placeholder="Write a comment..." />
           <button id="sendCommentBtn" class="mini-btn" type="button">Send</button>
         </div>
       </div>
