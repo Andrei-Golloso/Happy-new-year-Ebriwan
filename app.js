@@ -14,7 +14,7 @@ const lerp = (a, b, p) => a + (b - a) * p;
 
 let W = 1, H = 1, dpr = 1;
 const cam = { x: 0.5, y: 0.5, z: 1 };
-let phase = "idle", t = 0, clock = 0, ended = false;
+let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, buffering = false;
 let shake = 0, flash = 0, rocketIn = 0.2, crackleIn = 0, puffIn = 0, feedIn = 0, feedIdx = 0, viewers = 1420;
 let rim = "120,180,255", rimLevel = 0;
 const rockets = [], sparks = [], puffs = [], glows = [];
@@ -22,7 +22,7 @@ const COLORS = [
   "255,94,72", "80,220,240", "190,242,100", "255,120,180",
   "255,205,90", "168,85,247", "52,211,153", "251,146,60"
 ];
-const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette"];
+const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade"];
 
 function resize() {
   const prevW = W, prevH = H;
@@ -42,19 +42,33 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
-/* ---------- audio: every call is optional, so it can never stall the skit ---------- */
-let ac, master, noiseBuf, muted = false;
+/* ---------- audio: smoothed, compressed, rate-limited Web Audio ---------- */
+let ac, master, comp, noiseBuf, muted = false;
+let lastWhistle = 0, lastBoom = 0, lastCrackle = 0;
 function unlockAudio() {
   try {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ac = new AC();
+      comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 24;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.015;
+      comp.release.value = 0.25;
       master = ac.createGain();
+      master.gain.value = 0.8;
+      comp.connect(master);
       master.connect(ac.destination);
-      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
       const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      let lp = 0;
+      for (let i = 0; i < d.length; i++) {
+        const w = Math.random() * 2 - 1;
+        lp = lp * 0.82 + w * 0.18;
+        d[i] = lp * 2.2;
+      }
     }
     if (ac.state !== "running") ac.resume().catch(() => {});
   } catch {}
@@ -62,37 +76,57 @@ function unlockAudio() {
 function syncVolume() {
   video.muted = muted;
   muteBtn.textContent = muted ? "Unmute" : "Mute";
-  if (master) master.gain.value = muted ? 0 : phase === "live" ? 0.2 : 1;
+  if (master) master.gain.value = muted ? 0 : phase === "live" ? 0.16 : 0.85;
 }
-function envelope(src, out, vol, dur) {
+function envelope(src, out, vol, dur, attack = 0.012) {
   const g = ac.createGain(), now = ac.currentTime;
-  g.gain.setValueAtTime(vol, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  out.connect(g).connect(master);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(Math.max(0.0002, vol), now + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  out.connect(g).connect(comp);
   src.start(now);
-  src.stop(now + dur);
+  src.stop(now + dur + 0.02);
 }
-function tone(f0, f1, dur, vol) {
-  const o = ac.createOscillator();
+function tone(f0, f1, dur, vol, type = "sine", attack = 0.02) {
+  const o = ac.createOscillator(), lp = ac.createBiquadFilter();
+  o.type = type;
   o.frequency.setValueAtTime(f0, ac.currentTime);
-  o.frequency.exponentialRampToValueAtTime(f1, ac.currentTime + dur);
-  envelope(o, o, vol, dur);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), ac.currentTime + dur);
+  lp.type = "lowpass";
+  lp.frequency.value = Math.max(f0, f1) * 1.6;
+  o.connect(lp);
+  envelope(o, lp, vol, dur, attack);
 }
-function noise(freq, dur, vol) {
+function noise(type, freq, q, dur, vol, attack = 0.02) {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter();
   s.buffer = noiseBuf;
-  f.type = "bandpass";
+  s.loop = true;
+  f.type = type;
   f.frequency.value = freq;
+  f.Q.value = q;
   s.connect(f);
-  envelope(s, f, vol, dur);
+  envelope(s, f, vol, dur, attack);
 }
 function sfx(kind) {
   if (!ac || ac.state !== "running" || muted) return;
+  const now = performance.now();
   try {
-    if (kind === "whistle") tone(650, 2600, 0.8, 0.045);
-    else if (kind === "boom") { tone(140, 30, 0.6, 0.24); noise(420, 0.7, 0.35); }
-    else if (kind === "squeak") tone(300, 1100, 0.18, 0.09);
-    else noise(rand(2200, 6500), 0.05, rand(0.06, 0.18));
+    if (kind === "whistle") {
+      if (now - lastWhistle < 260) return;
+      lastWhistle = now;
+      tone(520, 1850, 0.72, 0.022, "sine", 0.08);
+    } else if (kind === "boom") {
+      if (now - lastBoom < 180) return;
+      lastBoom = now;
+      tone(115, 28, 0.85, 0.16, "sine", 0.008);
+      noise("lowpass", 360, 0.7, 0.95, 0.16, 0.01);
+    } else if (kind === "squeak") {
+      tone(280, 920, 0.22, 0.045, "triangle", 0.02);
+    } else {
+      if (now - lastCrackle < 95) return;
+      lastCrackle = now;
+      noise("bandpass", rand(1600, 3200), 1.4, 0.14, rand(0.02, 0.045), 0.015);
+    }
   } catch {}
 }
 
@@ -102,68 +136,93 @@ function launch(x = W * rand(0.08, 0.92), y = H * rand(0.08, 0.4), loud = phase 
   const G = 900, y0 = Math.max(H * 0.86, y + 80);
   const vy = -Math.sqrt(2 * G * (y0 - y)), vx = rand(-35, 35);
   const c = pick(COLORS), c2 = pick(COLORS);
-  rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, c, c2, style });
+  rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, c, c2, style, trail: [] });
   if (loud) sfx("whistle");
 }
-function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, w = 2.4, split = false) {
-  if (sparks.length < 1800) sparks.push({ x, y, vx, vy, c, life, max: life, g, drag, w, split });
+function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, w = 2.4, opts = {}) {
+  if (sparks.length < 2200) {
+    sparks.push({
+      x, y, vx, vy, c, life, max: life, g, drag, w,
+      split: !!opts.split,
+      strobe: !!opts.strobe,
+      core: !!opts.core,
+      phase: rand(0, TAU),
+      trail: []
+    });
+  }
 }
 function detonate({ x, y, style, c, c2, loud }) {
   const k = clamp(Math.min(W, H) / 560, 0.7, 1.45);
   if (style === "heart") {
-    const n = 64;
+    const n = 72;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
       const hx = 16 * Math.sin(a) ** 3;
       const hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
-      spark(x, y, hx * 14 * k, hy * 14 * k, i % 5 === 0 ? "255,250,230" : c, rand(1.15, 1.65), 65, 1.8, 2.7);
+      spark(x, y, hx * 14 * k, hy * 14 * k, i % 5 === 0 ? "255,250,230" : c, rand(1.2, 1.75), 65, 1.65, 2.8, { core: i % 8 === 0 });
     }
   } else if (style === "star") {
-    const pts = 5, n = 65;
+    const pts = 5, n = 75;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
       const rMod = 0.52 + 0.48 * Math.abs(Math.cos(a * pts * 0.5));
-      const v = 310 * rMod * k;
-      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, i % 3 === 0 ? c2 : c, rand(1.0, 1.5), 85, 1.65, 2.6);
+      const v = 320 * rMod * k;
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, i % 3 === 0 ? c2 : c, rand(1.05, 1.55), 85, 1.65, 2.6, { strobe: i % 6 === 0 });
     }
   } else if (style === "double-ring") {
-    const n = 44;
+    const n = 48;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
-      spark(x, y, Math.cos(a) * 320 * k, Math.sin(a) * 190 * k, c, 1.25, 75, 1.6, 2.6);
-      spark(x, y, Math.cos(a) * 185 * k, Math.sin(a) * 115 * k, c2, 1.05, 65, 1.7, 2.2);
+      spark(x, y, Math.cos(a) * 330 * k, Math.sin(a) * 195 * k, c, 1.3, 75, 1.6, 2.7, { core: i % 6 === 0 });
+      spark(x, y, Math.cos(a) * 190 * k, Math.sin(a) * 120 * k, c2, 1.1, 65, 1.7, 2.2, { strobe: i % 4 === 0 });
     }
   } else if (style === "crossette") {
-    const n = 16;
+    const n = 18;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU, v = 240 * k;
-      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, c, 0.85, 90, 1.5, 3.1, true);
+      const a = (i / n) * TAU, v = 245 * k;
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, c, 0.9, 90, 1.5, 3.2, { split: true, core: true });
+    }
+  } else if (style === "palm") {
+    const fronds = 12;
+    for (let i = 0; i < fronds; i++) {
+      const a = (i / fronds) * TAU;
+      for (let j = 1; j <= 7; j++) {
+        const v = (75 + j * 44) * k;
+        spark(x, y, Math.cos(a) * v, Math.sin(a) * v - 55 * k, j > 5 ? "255,235,150" : c, rand(1.25, 1.85), 175, 1.45, 2.8);
+      }
+    }
+  } else if (style === "brocade") {
+    const n = 110;
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), v = rand(60, 355) * k;
+      spark(x, y, Math.cos(a) * v, Math.sin(a) * v, i % 5 === 0 ? c2 : "255,212,110", rand(1.45, 2.25), 140, 1.55, 2.1, { strobe: i % 9 === 0 });
     }
   } else {
     const ring = style === "ring", willow = style === "willow";
-    const n = ring ? 56 : 92;
+    const n = ring ? 60 : 96;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
-      const v = (ring ? 270 : Math.sqrt(Math.random()) * 340) * k;
+      const v = (ring ? 275 : Math.sqrt(Math.random()) * 345) * k;
       spark(
         x, y,
         Math.cos(a) * v,
         Math.sin(a) * v * (ring ? 0.55 : 1),
         willow ? "255,205,90" : i % 4 ? (i % 7 === 0 ? c2 : c) : "255,250,230",
-        willow ? rand(1.7, 2.5) : rand(0.9, 1.4),
-        willow ? 130 : 80,
+        willow ? rand(1.8, 2.6) : rand(0.95, 1.45),
+        willow ? 135 : 85,
         1.6,
-        willow ? 1.7 : 2.6
+        willow ? 1.8 : 2.6,
+        { strobe: !willow && i % 8 === 0, core: i % 14 === 0 }
       );
     }
   }
-  glows.push({ x, y, c, life: 1 });
+  glows.push({ x, y, c, life: 1.15 });
   rim = style === "willow" ? "255,205,90" : c;
   rimLevel = 1;
   if (loud) {
     sfx("boom");
-    if (!calm) { shake = Math.min(14, shake + 8); flash = 0.14; }
-    if (style !== "ring") crackleIn = Math.max(crackleIn, 0.6);
+    if (!calm) { shake = Math.min(14, shake + 7); flash = 0.12; }
+    if (style !== "ring") crackleIn = Math.max(crackleIn, 0.55);
   }
 }
 
@@ -203,14 +262,20 @@ function drawSky(gy) {
     ctx.fillRect(((i * 0.61803) % 1) * W, ((i * 0.3779) % 1) * gy * 0.7, 1.6, 1.6);
   }
   ctx.globalCompositeOperation = "lighter";
-  for (const l of glows) glow(l.x, l.y, 300, l.c, l.life * 0.22);
+  for (const l of glows) glow(l.x, l.y, 330, l.c, l.life * 0.24);
   ctx.globalCompositeOperation = "source-over";
 }
 function drawFireworks() {
   ctx.globalCompositeOperation = "lighter";
   ctx.lineCap = "round";
   for (const r of rockets) {
-    ctx.strokeStyle = "rgba(255,226,140,.8)";
+    if (r.trail.length > 1) {
+      ctx.strokeStyle = `rgba(${r.c},0.48)`;
+      ctx.lineWidth = 2.4;
+      path(r.trail);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(255,226,140,.85)";
     ctx.lineWidth = 3;
     path([[r.x - r.vx * 0.08, r.y - r.vy * 0.08], [r.x, r.y]]);
     ctx.stroke();
@@ -218,11 +283,23 @@ function drawFireworks() {
     ctx.fillRect(r.x - 2.5, r.y - 5, 5, 9);
   }
   for (const p of sparks) {
-    const a = Math.min(1, (p.life / p.max) * 1.6);
+    const baseA = Math.min(1, (p.life / p.max) * 1.65);
+    const flicker = p.strobe ? (0.35 + 0.65 * Math.abs(Math.sin(clock * 28 + p.phase))) : 1;
+    const a = baseA * flicker;
+    if (p.trail.length > 1) {
+      ctx.strokeStyle = `rgba(${p.c},${a * 0.45})`;
+      ctx.lineWidth = Math.max(1, p.w * 0.65);
+      path(p.trail);
+      ctx.stroke();
+    }
     ctx.strokeStyle = `rgba(${p.c},${a})`;
     ctx.lineWidth = p.w;
     path([[p.x - p.vx * 0.06, p.y - p.vy * 0.06], [p.x, p.y + 0.1]]);
     ctx.stroke();
+    if (p.core && a > 0.35) {
+      ctx.fillStyle = `rgba(255,252,240,${a * 0.85})`;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
   }
   ctx.globalCompositeOperation = "source-over";
 }
@@ -285,9 +362,9 @@ function drawStreet({ gy }) {
   ctx.fillRect(-W, gy, W * 3, 2);
   ctx.globalCompositeOperation = "lighter";
   for (const l of glows) {
-    ctx.fillStyle = `rgba(${l.c},${l.life * 0.16})`;
+    ctx.fillStyle = `rgba(${l.c},${l.life * 0.18})`;
     for (let i = 0; i < 6; i++) {
-      const w = 70 - i * 8;
+      const w = 74 - i * 8;
       ctx.fillRect(l.x - w / 2 + Math.sin(clock * 6 + i) * 5, gy + 9 + i * 13, w, 3);
     }
   }
@@ -412,10 +489,11 @@ function go(next) { phase = next; t = 0; }
 function startPutukan() {
   if (phase !== "idle") return;
   unlockAudio();
+  userPaused = false;
+  buffering = false;
   video.muted = muted;
-  const p = video.play();
-  if (p) p.catch(() => {});
-  video.pause();
+  video.preload = "auto";
+  video.load();
   hero.classList.add("hidden");
   go("windup");
   syncVolume();
@@ -423,10 +501,12 @@ function startPutukan() {
   launch(W * 0.74, H * 0.16, true, "star");
 }
 function updatePlayUI() {
-  pauseBadge.classList.toggle("hidden", !(phase === "live" && !ended && video.paused));
+  const showPause = phase === "live" && !ended && userPaused && video.paused;
+  pauseBadge.classList.toggle("hidden", !showPause);
   playBtn.textContent = video.paused ? "Play" : "Pause";
 }
 function playVideo() {
+  userPaused = false;
   const p = video.play();
   if (p) p.catch((err) => {
     if (err.name === "NotAllowedError" && !muted) { muted = true; syncVolume(); playVideo(); }
@@ -448,6 +528,8 @@ function clearFeed() {
 function startFeed() {
   clearFeed();
   setBadge(false);
+  userPaused = false;
+  buffering = false;
   video.currentTime = 0;
   syncVolume();
   playVideo();
@@ -461,6 +543,8 @@ function openLive() {
 }
 function reset() {
   go("idle");
+  userPaused = false;
+  buffering = false;
   video.pause();
   video.currentTime = 0;
   setBadge(false);
@@ -477,7 +561,13 @@ function reset() {
 function togglePlay() {
   if (phase !== "live") return;
   if (ended) return startFeed();
-  video.paused ? playVideo() : video.pause();
+  if (video.paused) {
+    playVideo();
+  } else {
+    userPaused = true;
+    video.pause();
+    updatePlayUI();
+  }
 }
 
 /* ---------- live feed ---------- */
@@ -542,15 +632,29 @@ video.addEventListener("volumechange", () => {
   muted = video.muted;
   muteBtn.textContent = muted ? "Unmute" : "Mute";
 });
-video.addEventListener("play", updatePlayUI);
-video.addEventListener("pause", updatePlayUI);
+video.addEventListener("playing", () => { buffering = false; userPaused = false; updatePlayUI(); });
+video.addEventListener("waiting", () => { buffering = true; });
+video.addEventListener("stalled", () => { buffering = true; });
+video.addEventListener("canplay", () => {
+  if (phase === "live" && !ended && !userPaused && buffering && video.paused) playVideo();
+});
+video.addEventListener("pause", () => {
+  if (phase === "live" && !ended && !userPaused) {
+    setTimeout(() => {
+      if (phase === "live" && !ended && !userPaused && video.paused) playVideo();
+    }, 120);
+  }
+  updatePlayUI();
+});
 video.addEventListener("ended", () => {
   if (phase !== "live") return;
+  userPaused = false;
   setBadge(true);
   updatePlayUI();
 });
 video.addEventListener("error", () => {
   if (phase !== "live") return;
+  userPaused = false;
   setBadge(true);
   updatePlayUI();
 });
@@ -572,12 +676,16 @@ function update(dt) {
 
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
+    r.trail.push([r.x, r.y]);
+    if (r.trail.length > 7) r.trail.shift();
     r.vy += r.G * dt; r.x += r.vx * dt; r.y += r.vy * dt;
     if (Math.random() < 0.55) spark(r.x, r.y, rand(-25, 25), rand(30, 90), "255,190,90", 0.35, 120, 2, 1.4);
     if (r.vy >= -40) { rockets.splice(i, 1); detonate(r); }
   }
   for (let i = sparks.length - 1; i >= 0; i--) {
     const p = sparks[i], d = Math.exp(-p.drag * dt);
+    p.trail.push([p.x, p.y]);
+    if (p.trail.length > 4) p.trail.shift();
     p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     p.life -= dt;
     if (p.split && p.life <= 0.32) {
@@ -597,7 +705,7 @@ function update(dt) {
     for (let i = 1; i < n; i++) spark(L.fx, L.gy - 44 * L.s, rand(-110, 110) * L.s, rand(-520, -200) * L.s, pick(["255,215,110", "255,250,230", "80,220,240"]), rand(0.4, 0.9), 520, 0.6, 2);
     crackleIn = Math.max(crackleIn, 0.1);
   }
-  if (crackleIn > 0) { crackleIn -= dt; if (Math.random() < dt * 30) sfx("crackle"); }
+  if (crackleIn > 0) { crackleIn -= dt; if (Math.random() < dt * 22) sfx("crackle"); }
 
   if ((puffIn -= dt) <= 0 && phase !== "idle" && phase !== "live") {
     puffIn = 0.07;
