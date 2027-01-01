@@ -277,3 +277,17 @@ html, body {
 .live-ended { animation: fade-in .45s ease; }
 /* no glow inside the live card */
 .phone-bezel .mini-btn:hover, .phone-bezel .react-btn:hover, .phone-bezel .comment-input:focus { box-shadow: none; }
+
+/* small phones: keep the comment box usable and the card clear of the Sound button */
+@media (max-width: 380px) {
+  .reaction-bar { gap: 4px; }
+  .react-btn { flex: none; padding: 5px 4px; font-size: 13px; }
+  .comment-input { min-width: 84px; padding-inline: 8px; }
+  .reaction-bar .mini-btn { padding-inline: 8px; }
+  .live-phone { padding-top: 56px; }
+}
+/* phones held sideways: room for the comments */
+@media (max-height: 500px) {
+  .comment-stream { max-height: 62%; right: 16%; }
+  .comment-item { font-size: 11px; padding: 3px 8px; }
+}

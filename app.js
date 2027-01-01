@@ -13,7 +13,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, p) => a + (b - a) * p;
 const PAL = ["#ff5e48", "#50dcf0", "#bef264", "#ff78b4", "#ffcd5a", "#a855f7", "#34d399", "#fb923c", "#fffae6"];
 const GOLD = 4, WHITE = 8;
-const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade"];
+const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade", "peony", "spiral", "year"];
 const color = () => (Math.random() * WHITE) | 0;
 
 let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, blocked = false, buffering = false, muted = false;
@@ -62,6 +62,24 @@ function paintScene(g) {
   g.fillStyle = "#f4efd8"; g.beginPath(); g.arc(W * 0.83, H * 0.13, 13, 0, TAU); g.fill();
   g.fillStyle = "#0a1030"; g.beginPath(); g.arc(W * 0.83 + 7, H * 0.13 - 4, 12, 0, TAU); g.fill();
 
+  // milky way, city light on the horizon, distant mountains
+  g.save();
+  for (let i = 0; i < 420; i++) {
+    const u = (i * 0.61803) % 1, off = Math.sin(i * 12.9898) * Math.cos(i * 4.1414);
+    g.globalAlpha = 0.12 + ((i * 7) % 10) * 0.035; g.fillStyle = i % 9 ? "#dfe6ff" : "#ffe4b5";
+    g.fillRect(u * W, H * 0.34 - u * H * 0.3 + off * H * 0.09, i % 13 ? 1.2 : 2.2, i % 13 ? 1.2 : 2.2);
+  }
+  g.globalAlpha = 1;
+  const dawn = g.createRadialGradient(W / 2, gy, 0, W / 2, gy, W * 0.62);
+  dawn.addColorStop(0, "rgba(255,140,90,.26)"); dawn.addColorStop(1, "rgba(255,140,90,0)");
+  g.fillStyle = dawn; g.fillRect(-W * 0.4, 0, W * 1.8, gy);
+  for (const [color, base, amp, seed] of [["#2b2a58", 0.4, 0.07, 1.7], ["#352f60", 0.33, 0.05, 4.2]]) {
+    g.fillStyle = color; g.beginPath(); g.moveTo(-W * 0.4, gy);
+    for (let x = -W * 0.4; x <= W * 1.4; x += W / 24) g.lineTo(x, gy - H * (base + amp * Math.sin(x / (W * 0.13) + seed) * Math.cos(x / (W * 0.31) + seed)));
+    g.lineTo(W * 1.4, gy); g.closePath(); g.fill();
+  }
+  g.restore();
+
   // far haze layer: hazy rooftops plus a Monumento-style obelisk
   const haze = (a) => {
     const h = g.createLinearGradient(0, gy - H * 0.22, 0, gy);
@@ -80,6 +98,30 @@ function paintScene(g) {
   g.fillStyle = "rgba(255,206,130,.5)";
   for (let i = 0; i < 90; i++) g.fillRect((((i * 0.61803) % 1) * 1.8 - 0.4) * W, gy - H * (0.14 + ((i * 0.317) % 1) * 0.09), 2 * s, 3 * s);
   haze(0.4);
+
+  // parish church with a lit bell tower, and coconut palms
+  g.save();
+  g.lineCap = "round";
+  const chx = W * 0.8, chy = gy - H * 0.22;
+  g.fillStyle = "#2a2450";
+  g.fillRect(chx, chy, 78 * s, gy - chy); path(g, [[chx, chy], [chx + 39 * s, chy - 34 * s], [chx + 78 * s, chy]], true); g.fill();
+  g.fillRect(chx + 78 * s, chy - 58 * s, 28 * s, gy - chy + 58 * s);
+  path(g, [[chx + 76 * s, chy - 58 * s], [chx + 92 * s, chy - 96 * s], [chx + 108 * s, chy - 58 * s]], true); g.fill();
+  g.strokeStyle = "#ffe29a"; g.lineWidth = 2.5 * s;
+  path(g, [[chx + 92 * s, chy - 112 * s], [chx + 92 * s, chy - 96 * s]]); g.stroke(); path(g, [[chx + 86 * s, chy - 107 * s], [chx + 98 * s, chy - 107 * s]]); g.stroke();
+  g.fillStyle = "#ffd27a";
+  g.beginPath(); g.arc(chx + 39 * s, chy - 4 * s, 10 * s, 0, TAU); g.fill();
+  for (const [x, y] of [[14, 20], [36, 20], [58, 20], [87, -40], [87, -12]]) g.fillRect(chx + x * s, chy + y * s, 7 * s, 14 * s);
+  for (const [u, tall] of [[0.12, 0.31], [0.47, 0.27], [0.74, 0.29]]) {
+    const x = W * u, y = gy - H * tall;
+    g.strokeStyle = "#191a38"; g.lineWidth = 5 * s;
+    g.beginPath(); g.moveTo(x - 8 * s, gy); g.quadraticCurveTo(x - 10 * s, gy - H * tall * 0.5, x, y); g.stroke();
+    g.lineWidth = 3.5 * s;
+    for (const [dx, dy] of [[-34, 8], [-26, -14], [-4, -24], [20, -18], [34, 4], [14, 16]]) {
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dx * s * 0.6, y + (dy - 14) * s, x + dx * s, y + dy * s); g.stroke();
+    }
+  }
+  g.restore();
 
   rimPath = new Path2D();
   for (const [fill, base, vary, width] of [["#2a2b57", 0.2, 0.012, 58], ["#161a3a", 0.12, 0.01, 74]]) {
@@ -465,18 +507,13 @@ function sfx(kind) {
   if ((kind === "boom" || kind === "whistle") && now - (lastSfx[kind] || 0) < 180) return;
   lastSfx[kind] = now;
   try {
-    if (kind === "whistle") tone("triangle", 750, 2500, 0.17, 0.7);
-    else if (kind === "boom") {
-      tone("sine", 120, 40, 0.3, 0.45);
-      if (!play(`boom${1 + ((Math.random() * 6) | 0)}`, rand(0.55, 0.8), rand(0.86, 1.12))) noise("lowpass", 1100, 0.5, 0.55);
-    }
+    if (kind === "boom") play(`boom${1 + ((Math.random() * 6) | 0)}`, rand(0.55, 0.8), rand(0.86, 1.12));
     else if (kind === "squeak") tone("triangle", 280, 1100, 0.3, 0.2);
     else if (kind === "whoosh") noise("bandpass", 900, 0.45, 0.5);
-    else if (kind === "thump") { tone("sine", 210, 60, 0.4, 0.18); if (!play("boom5", 0.3, 1.6)) noise("lowpass", 700, 0.25, 0.14); }
+    else if (kind === "thump") play("boom5", 0.3, 1.6);
     else if (kind === "crackle" && samples.crackle) {
       if (ac.currentTime >= crackleUntil && play("crackle", 0.6, rand(0.95, 1.08))) crackleUntil = ac.currentTime + 2.6;
     }
-    else for (let i = 0; i < 3; i++) noise("highpass", rand(2500, 5000), rand(0.2, 0.45), 0.03, i * rand(0.02, 0.05));
   } catch {}
 }
 
@@ -487,7 +524,7 @@ let head = 0, glowHead = 0, puffHead = 0;
 let liveSparks = 0, thin = 0, lastTap = 0;
 function spark(x, y, vx, vy, c, life, g = 90, drag = 1.6, split = false) {
   // busy sky: thin new sparks so the frame cost levels off
-  if (liveSparks > 170 && (liveSparks > 250 || ++thin % 2 !== 0)) return;
+  if (liveSparks > 300 && (liveSparks > 460 || ++thin % 2 !== 0)) return;
   liveSparks++;
   const p = sparks[head];
   head = (head + 1) % MAX;
@@ -512,7 +549,6 @@ function launch(x = W * rand(0.08, 0.92), y = H * rand(0.08, 0.4), loud = phase 
   const y0 = Math.max(H * 0.86, y + 80);
   const vy = -Math.sqrt(2 * G * (y0 - y)), vx = rand(-35, 35);
   rockets.push({ x: x - vx * (-vy / G), y: y0, vx, vy, G, loud, style, c: color(), c2: color() });
-  if (loud) sfx("whistle");
 }
 function burst(n, fn) { for (let i = 0; i < n; i++) fn(i, (i / n) * TAU); }
 function detonate({ x, y, style, c, c2, loud }) {
@@ -532,6 +568,9 @@ function detonate({ x, y, style, c, c2, loud }) {
     }),
     crossette: () => burst(14, (i, a) => polar(a, 250, c, 0.9, 90, 1.5, true)),
     palm: () => burst(10, (i, a) => { for (let j = 1; j <= 6; j++) at(Math.cos(a) * (75 + j * 48), Math.sin(a) * (75 + j * 48) - 55, j > 4 ? GOLD : c, rand(1.2, 1.8), 175, 1.45); }),
+    peony: () => { burst(70, (i, a) => polar(a, rand(270, 330), c, rand(1.1, 1.5))); burst(34, (i, a) => polar(a, rand(110, 160), c2, rand(0.9, 1.3))); },
+    spiral: () => burst(90, (i) => polar((i / 90) * TAU * 3, 70 + i * 3.2, i % 2 ? c : c2, 1 + i / 150, 60)),
+    year: () => YEAR.forEach(([px, py]) => spark(x, y, px * 26, py * 26, GOLD, rand(1.7, 2), 14, 5)),
     brocade: () => burst(90, (i) => polar(rand(0, TAU), rand(60, 355), i % 5 ? GOLD : c2, rand(1.5, 2.2), 140, 1.55))
   })[style]();
   rim = style === "willow" || style === "brocade" ? GOLD : c;
@@ -543,6 +582,15 @@ function detonate({ x, y, style, c, c2, loud }) {
     if (style !== "ring") crackleIn = Math.max(crackleIn, 0.55);
   }
 }
+// dot positions of "2027", read once from a tiny canvas, for the year-shaped shell
+const YEAR = (() => {
+  const c = document.createElement("canvas"); c.width = 48; c.height = 18;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.font = "900 17px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("2027", 24, 10);
+  const d = g.getImageData(0, 0, 48, 18).data, dots = [];
+  for (let y = 0; y < 18; y += 2) for (let x = 0; x < 48; x += 2) if (d[(y * 48 + x) * 4 + 3] > 100) dots.push([x - 24, y - 9]);
+  return dots;
+})();
 function drawFireworks() {
   ctx.globalCompositeOperation = "lighter";
   ctx.lineCap = "butt"; // round tips on hundreds of sparks are slow to paint
@@ -551,13 +599,16 @@ function drawFireworks() {
     path(ctx, [[r.x - r.vx * 0.1, r.y - r.vy * 0.1], [r.x, r.y]]); ctx.stroke();
     ctx.fillRect(r.x - 2.5, r.y - 5, 5, 9);
   }
-  const paths = [];
+  const paths = [], hot = new Path2D();
   for (const p of sparks) {
     if (p.life <= 0) continue;
     const f = p.life / p.max, key = p.c * 3 + (f > 0.55 ? 0 : f > 0.25 ? 1 : 2);
     const line = paths[key] || (paths[key] = new Path2D());
-    line.moveTo(p.x - p.vx * 0.065, p.y - p.vy * 0.065);
-    line.lineTo(p.x, p.y + 0.1);
+    const tail = f > 0.55 ? 0.09 : 0.06;
+    line.moveTo(p.x - p.vx * tail, p.y - p.vy * tail);
+    const dot = Math.abs(p.vx) + Math.abs(p.vy) < 45 ? 3.5 : 0.1; // slow sparks still need some length to show
+    line.lineTo(p.x, p.y + dot);
+    if (f > 0.7) { hot.moveTo(p.x - p.vx * 0.022, p.y - p.vy * 0.022); hot.lineTo(p.x, p.y + dot); }
   }
   paths.forEach((line, key) => {
     ctx.strokeStyle = PAL[(key / 3) | 0];
@@ -565,6 +616,9 @@ function drawFireworks() {
     ctx.lineWidth = [2.9, 2.2, 1.5][key % 3];
     ctx.stroke(line);
   });
+  ctx.globalAlpha = 0.85; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke(hot);
+  // short flash at the heart of each burst
+  for (const g of glows) if (g.life > 0.7) { ctx.globalAlpha = (g.life - 0.7) * 3; ctx.drawImage(GLOW[WHITE], g.x - 60, g.y - 60, 120, 120); }
   // glitter: dying sparks twinkle
   ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.9;
   for (let i = (Math.random() * 7) | 0; i < MAX; i += 7) {
@@ -603,7 +657,7 @@ const OUTFITS = [
   { hair: "curls", hairColor: "#1b1020", fit: "hoodie", shirt: "#8b5cf6", trim: "#efe7ff", pants: "#2f3350", shoe: "#f8fafc" },
   { hair: "long", fit: "windbreaker", shirt: "#facc15", trim: "#f8fafc", pants: "#2b4c8c", shoe: "#f8fafc", girl: true, hairColor: "#a4552a" },
   { hair: "pony", fit: "tee", shirt: "#ec4899", trim: "#ffffff", pants: "#7c3aed", shoe: "#fda4af", girl: true, skirt: true, hairColor: "#c2782e" },
-  { hair: "sidepart", hairColor: "#5b3a29", fit: "bomber", shirt: "#334e8f", trim: "#a5b4fc", pants: "#3f3f46", shoe: "#f8fafc" }
+  { hair: "sidepart", hairColor: "#5b3a29", fit: "bomber", shirt: "#334e8f", trim: "#e2e8f0", pants: "#3f3f46", shoe: "#f8fafc" }
 ];
 // +1 or -1: the direction that increases distance from the cake
 const away = (x) => (x * W - L.fx >= 0 ? 1 : -1);
@@ -839,25 +893,57 @@ function limb([a, b, c], fill, wide = 6) {
   ctx.strokeStyle = fill; ctx.lineWidth = wide; ctx.stroke();
 }
 const stroke = (color, width, points) => { ctx.strokeStyle = color; ctx.lineWidth = width; path(ctx, points); ctx.stroke(); };
-function outfit(fit, trim, nx, ny, hx, hy) {
+// chest print, flipped back so it never reads mirrored when someone faces left
+function chestText(text, x, y, color, f) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(f, 1);
+  ctx.fillStyle = color; ctx.font = "900 9px Arial, sans-serif"; ctx.textAlign = "center"; ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+function star(x, y, r, color) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU - TAU / 4, q = i % 2 ? r * 0.45 : r;
+    ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+}
+function outfit(fit, trim, nx, ny, hx, hy, f) {
+  const mx = (nx + hx) / 2, my = (ny + hy) / 2; // middle of the torso
   if (fit === "hoodie") {
-    for (const d of [-4, 6]) { stroke(trim, 2.2, [[nx + d, ny + 4], [nx + d * 1.3, ny + 17]]); oval(nx + d * 1.3, ny + 18, 1.8, 1.8, trim); }
-    stroke("#04050b", 2.2, [[hx - 11, hy - 3], [hx - 7, hy - 11], [hx + 8, hy - 11], [hx + 12, hy - 3]]);
-  } else if (fit === "windbreaker") {
-    stroke(trim, 3.5, [[nx + 1, ny + 3], [hx + 1, hy - 1]]);
-    stroke(trim, 3, [[nx - 13, ny + 13], [nx + 13, ny + 13]]);
+    for (const d of [-4, 5]) { stroke(trim, 2, [[nx + d, ny + 3], [nx + d * 1.2, ny + 12]]); oval(nx + d * 1.2, ny + 13, 1.6, 1.6, trim); }
+    chestText("2027", mx, my + 6, "#fde047", f);
+    stroke("#04050b", 2, [[hx - 11, hy - 3], [hx - 7, hy - 10], [hx + 8, hy - 10], [hx + 12, hy - 3]]);
+    stroke("#5b33b8", 4, [[hx - 12, hy], [hx + 12, hy]]);
+  } else if (fit === "windbreaker") { // two-tone jacket with a sling bag
+    stroke("#2b4c8c", 9, [[hx - 10, hy - 6], [hx + 10, hy - 6]]);
+    stroke("#ef4444", 2.5, [[hx - 12, hy - 12], [hx + 12, hy - 12]]);
+    stroke(trim, 3, [[nx + 1, ny + 3], [hx + 1, hy - 1]]);
+    stroke("#7c2d12", 3, [[nx - 11, ny + 3], [hx + 11, hy - 6]]);
     ctx.fillStyle = trim; ctx.strokeStyle = "#04050b"; ctx.lineWidth = 2;
-    for (const d of [-1, 1]) { path(ctx, [[nx, ny + 6], [nx + d * 13, ny - 3], [nx + d * 14, ny + 7]], true); ctx.fill(); ctx.stroke(); }
-  } else if (fit === "jersey") {
-    for (const d of [-9, 9]) stroke(trim, 3, [[nx + d, ny + 6], [hx + d * 0.8, hy - 1]]);
-    stroke(trim, 3, [[nx - 7, ny + 2], [nx, ny + 10], [nx + 7, ny + 2]]);
-  } else if (fit === "tee") {
-    stroke(trim, 3, [[nx - 7, ny + 2], [nx, ny + 7], [nx + 7, ny + 2]]);
-    stroke(trim, 4, [[nx - 12, ny + 16], [nx + 12, ny + 16]]);
-  } else if (fit === "bomber") {
+    for (const d of [-1, 1]) { path(ctx, [[nx, ny + 6], [nx + d * 12, ny - 3], [nx + d * 13, ny + 6]], true); ctx.fill(); ctx.stroke(); }
+    oval(hx + 11, hy - 3, 6, 5, "#b45309", 2);
+  } else if (fit === "tee") { // striped top with a star, pendant necklace
+    stroke(trim, 2.5, [[nx - 7, ny + 2], [nx, ny + 7], [nx + 7, ny + 2]]);
+    for (const d of [13, 25]) stroke("rgba(255,255,255,.75)", 2.5, [[nx - 11, ny + d], [nx + 11, ny + d]]);
+    star(mx, my + 2, 6.5, "#fde047");
+    oval(nx, ny + 9, 2, 2, "#fde047", 1);
+  } else if (fit === "bomber") { // letterman jacket
     stroke(trim, 3, [[nx, ny + 3], [hx, hy - 4]]);
     stroke(trim, 5, [[hx - 12, hy - 2], [hx + 12, hy - 2]]);
+    stroke("#04050b", 1.5, [[hx - 12, hy - 2], [hx + 12, hy - 2]]);
     stroke(trim, 4, [[nx - 10, ny + 1], [nx, ny + 4], [nx + 10, ny + 1]]);
+    star(mx - 6, my - 5, 4.5, "#fde047");
+    for (const d of [-7, 7]) stroke("#04050b", 2, [[mx + d - 3, my + 7], [mx + d + 2, my + 5]]);
+    for (const d of [8, 16, 24]) oval(mx + 2.5, ny + d, 1.4, 1.4, "#f8fafc");
+  } else if (fit === "jersey") { // basketball jersey
+    for (const d of [-9, 9]) stroke(trim, 3, [[nx + d, ny + 6], [hx + d * 0.8, hy - 1]]);
+    stroke(trim, 3, [[nx - 7, ny + 2], [nx, ny + 10], [nx + 7, ny + 2]]);
+    chestText("27", mx, my + 5, trim, f);
+  } else if (fit === "jacket") { // open jacket over a white shirt
+    ctx.fillStyle = "#f8fafc"; path(ctx, [[nx - 6, ny], [nx + 7, ny], [hx + 3, hy], [hx - 2, hy]], true); ctx.fill();
+    stroke("#04050b", 2, [[nx - 7, ny], [hx - 3, hy]]); stroke("#04050b", 2, [[nx + 8, ny], [hx + 4, hy]]);
+    for (const d of [-9, 10]) stroke(trim, 3, [[mx + d - 3, my + 6], [mx + d + 2, my + 6]]);
+    oval(mx - 8, my - 6, 2.5, 2.5, "#fde047", 1);
   }
 }
 const HEADS = new Map();
@@ -927,6 +1013,11 @@ function paintHead(hair, color, face, hat, hatColor) {
   else if (happy) { ctx.beginPath(); ctx.arc(9, 6, 9, 0, Math.PI); ctx.closePath(); ctx.fillStyle = INK; ctx.fill(); oval(9, 12, 4.5, 2.4, "#ff6b7a"); stroke("#fff", 2, [[3, 7.5], [15, 7.5]]); }
   else { ctx.beginPath(); ctx.moveTo(3, 8); ctx.quadraticCurveTo(9, 13, 15, 8); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke(); }
 }
+// a band just above the hand: jacket cuffs and wristbands
+function wrist([elbow, hand], color) {
+  const at = (k) => [elbow[0] + (hand[0] - elbow[0]) * k, elbow[1] + (hand[1] - elbow[1]) * k];
+  stroke(color, 6, [at(0.6), at(0.74)]);
+}
 function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, armB, armF, shirt, face = "calm", prop, fit, trim, hat, hatColor, shorts, skirt, hair = "quiff", hairColor = "#0b0a12", pants = "#343a52", shoe = "#e5e7f0" }) {
   ctx.save();
   ctx.translate(x, y);
@@ -943,6 +1034,7 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
     stroke(shorts ? "#94a3b8" : "rgba(255,255,255,.2)", 1.5, [[hipX + 1, hipY + 5], knee]);
     oval(foot[0] + 4, foot[1] - 1, 8.5, 4.8, shoe, 3);
     stroke("#fff", 1.8, [[foot[0] - 2, foot[1] + 1], [foot[0] + 10, foot[1] + 1]]);
+    stroke("#04050b", 1.3, [[foot[0] + 1, foot[1] - 5], [foot[0] + 5, foot[1] - 2]]);
   }
   if (hair === "long" || hair === "pony") {
     const flow = -lean * 1.1 + Math.sin(clock * 7 + x * 0.04) * 4;
@@ -960,7 +1052,9 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
     ctx.closePath();
     ctx.fillStyle = hairColor; ctx.fill(); ctx.strokeStyle = "#04050b"; ctx.lineWidth = 4; ctx.stroke();
   }
+  const cuffColor = fit === "tee" || fit === "jersey" ? null : fit === "hoodie" ? "#5b33b8" : trim;
   limb([sh, ...armB], sleeve);
+  if (cuffColor) wrist(armB, cuffColor);
   oval(armB[1][0], armB[1][1], 4.5, 4.5, "#dfe4f2", 2.5);
   if (fit === "hoodie") oval(hx - 8, hy + 3, 23, 24, shirt, 4.5);
   ctx.beginPath();
@@ -970,7 +1064,11 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
   ctx.fillStyle = shirt; ctx.fill();
   ctx.strokeStyle = "#04050b"; ctx.lineWidth = 4.5; ctx.stroke();
   stroke("rgba(4,5,11,.22)", 6, [[nx - 8, ny + 6], [hipX - 8, hipY - 3]]);
-  outfit(fit, trim, nx, ny, hipX, hipY);
+  outfit(fit, trim, nx, ny, hipX, hipY, f);
+  if (!skirt) { // belt and buckle
+    stroke("#17121f", 4, [[hipX - 12, hipY + 1], [hipX + 12, hipY + 1]]);
+    stroke("#fcd34d", 4, [[hipX - 1, hipY + 1], [hipX + 3, hipY + 1]]);
+  } else for (const d of [-9, 0, 9]) stroke("rgba(4,5,11,.35)", 2, [[hipX + d * 0.6, hipY], [hipX + d * 1.4, hipY + 13]]);
   if (skirt) {
     path(ctx, [[hipX - 13, hipY - 5], [hipX + 13, hipY - 5], [hipX + 22, hipY + 15], [hipX - 22, hipY + 15]], true);
     ctx.fillStyle = pants; ctx.fill(); ctx.strokeStyle = "#04050b"; ctx.lineWidth = 3.5; ctx.stroke();
@@ -984,6 +1082,8 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
   ctx.restore();
   if (face === "shock") oval(hx - 22, hy - 6 + ((clock * 26) % 9), 3, 5, "#9beaff", 2);
   limb([sh, ...armF], sleeve);
+  if (cuffColor) wrist(armF, cuffColor);
+  else if (fit === "tee") wrist(armF, "#22d3ee"); // wristband
   oval(armF[1][0], armF[1][1], 5, 5, "#fff", 2.5);
   prop?.(armF[1]);
   ctx.restore();
@@ -1033,7 +1133,7 @@ function runnerX() {
   return lerp(home, W * 0.1, p * p * (2 - p));
 }
 function drawCast() {
-  const { s, gy, cx } = L, x = runnerX(), shirt = "#16a34a", me = { shirt, hat: "cap", hatColor: "#dc2626", hair: "none" };
+  const { s, gy, cx } = L, x = runnerX(), shirt = "#16a34a", me = { shirt, hat: "cap", hatColor: "#dc2626", hair: "none", fit: "jersey", trim: "#fde047", pants: "#3b5b8c", shoe: "#dc2626" };
   const breathe = 1 + Math.sin(clock * 3) * 0.025;
   if (phase === "idle") {
     person(x, gy, s, { sq: breathe, ...me, armB: [[-16, -52], [-14, -36]], armF: [[18, -50], [30, -48]], prop: lighter });
@@ -1065,7 +1165,7 @@ function drawCast() {
   }
   const laughing = phase !== "idle" && phase !== "windup";
   person(cx, gy, s, {
-    f: -1, shirt: "#38bdf8", hair: "sidepart", hairColor: "#0b0a12", fit: "windbreaker", trim: "#f8fafc", face: laughing ? "laugh" : "calm", sq: laughing ? 1 + Math.sin(clock * 17) * 0.075 : breathe,
+    f: -1, shirt: "#38bdf8", hair: "sidepart", hairColor: "#0b0a12", fit: "jacket", trim: "#1e3a8a", pants: "#7c6a4f", face: laughing ? "laugh" : "calm", sq: laughing ? 1 + Math.sin(clock * 17) * 0.075 : breathe,
     armB: [[-14, -50], [-8, -36]], armF: [[24, -52], [32, -74]], prop: camPhone
   });
   if (phase === "sprint") shout("HAHAHA", cx - 48 * s, gy - 150 * s, 26 * s, "#fff", 1, Math.sin(clock * 22) * 0.09);
@@ -1254,7 +1354,7 @@ addEventListener("keydown", (e) => {
   unlockAudio();
   const k = e.key.toLowerCase();
   if (k === "m") toggleMute();
-  else if (k === "f") showFps = !showFps;
+  else if (k === "f") toggleFps();
   else if (k === "h") { hd = !hd; resize(); }
   else if (k === "r") reset();
   else if (k === "k" || (e.code === "Space" && !e.target.closest("button"))) {
@@ -1378,7 +1478,8 @@ function draw() {
   ctx.drawImage(bg, ...bgBox);
   drawSky();
   ctx.globalCompositeOperation = "lighter";
-    for (const g of glows) if (g.life > 0) { ctx.globalAlpha = g.life * 0.6; ctx.drawImage(GLOW[g.c], g.x - 130, g.y - 130, 260, 260); }
+    for (const g of glows) if (g.life > 0) { ctx.globalAlpha = g.life * 0.6; ctx.drawImage(GLOW[g.c], g.x - 170, g.y - 170, 340, 340);
+    for (const g of glows) if (g.life > 0) { ctx.globalAlpha = g.life * 0.3; ctx.drawImage(MIRROR[g.c], g.x - 48, gy + 5); } }
   ctx.globalAlpha = 0.14 + rimLevel * 0.6;
   ctx.strokeStyle = PAL[rim]; ctx.lineWidth = 2;
   ctx.stroke(rimPath);
@@ -1435,13 +1536,31 @@ function frame(now) {
   update(dt);
   draw();
   fpsCount++;
-  if (now - fpsFrom >= 500) { fps = Math.round((fpsCount * 1000) / (now - fpsFrom)); fpsCount = 0; fpsFrom = now; }
+  if (now - fpsFrom >= 500) {
+    fps = Math.round((fpsCount * 1000) / (now - fpsFrom)); fpsCount = 0; fpsFrom = now;
+    if (showFps && now - fpsShown > 1500) lowFps = Math.min(lowFps, fps);
+  }
   if (showFps) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#000"; ctx.fillRect(8, 8, 78, 24);
+    ctx.fillStyle = "#000"; ctx.fillRect(8, 8, 270, 64);
     ctx.fillStyle = "#bef264"; ctx.font = "700 14px monospace"; ctx.textAlign = "left";
-    ctx.fillText(`${fps} FPS`, 16, 25);
+    ctx.fillText(`Speed now: ${fps} FPS`, 16, 27);
+    ctx.fillText(`Lowest:    ${lowFps === 999 ? "..." : lowFps + " FPS"}`, 16, 45);
+    ctx.fillText(`Graphics card: ${gpu}`, 16, 63);
   }
+}
+let lowFps = 999, fpsShown = 0, gpu = "?";
+// is the browser drawing with the graphics card? (a software renderer means it is not)
+function checkGpu() {
+  const gl = document.createElement("canvas").getContext("webgl");
+  if (!gl) return "OFF";
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return /swiftshader|llvmpipe|software|basic render/i.test(name) ? "OFF" : "ON";
+}
+function toggleFps() {
+  showFps = !showFps;
+  if (showFps) { lowFps = 999; fpsShown = performance.now(); gpu = checkGpu(); }
 }
 let showFps = false, fps = 0, fpsCount = 0, fpsFrom = performance.now();
 requestAnimationFrame(frame);
