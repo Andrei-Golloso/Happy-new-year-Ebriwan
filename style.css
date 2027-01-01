@@ -210,11 +210,8 @@ html, body {
 .hidden { display: none; }
 
 .reaction-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.floating-emoji { position: absolute; bottom: 56px; font-size: 24px; animation: rise 2.1s ease-out forwards; }
-@keyframes rise {
-  0% { transform: translateY(0) scale(0.85); opacity: 0.96; }
-  100% { transform: translateY(-220px) scale(1.3); opacity: 0; }
-}
+.floating-emoji { position: absolute; bottom: 56px; font-size: 24px; }
+
 .comment-stream {
   position: absolute; left: 10px; right: 10px; bottom: 10px;
   display: flex; flex-direction: column; gap: 5px; max-height: 42%; overflow: hidden; pointer-events: none;
@@ -228,7 +225,6 @@ html, body {
   color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 12px;
 }
 
-/* polish */
 #stage { touch-action: manipulation; user-select: none; }
 .hero-overlay { padding-top: calc(clamp(24px, 5vh, 52px) + env(safe-area-inset-top, 0px)); padding-bottom: calc(clamp(16px, 3.2vh, 28px) + env(safe-area-inset-bottom, 0px)); }
 .hero-top { pointer-events: none; gap: 16px; }
@@ -246,23 +242,21 @@ html, body {
 .viewer-count { margin-right: 0; }
 .pause-badge { top: 42%; z-index: 4; text-align: center; font-size: 16px; padding: 10px 20px; white-space: nowrap; }
 .pause-badge small { display: block; font-size: 10px; color: var(--muted); }
-.floating-emoji { --drift: 0px; }
-@keyframes rise { 0% { transform: translate(0, 0) scale(0.5); } 18% { transform: translate(0, -30px) scale(1.25); } 100% { transform: translate(var(--drift), -230px) scale(1); opacity: 0; } }
+
 .comment-item { animation: pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); overflow-wrap: anywhere; }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
 .ended-tag { animation: slam 0.45s cubic-bezier(0.2, 1.5, 0.35, 1) both; }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } .floating-emoji { animation-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 .pause-badge.loading { font-size: 12px; animation: fade-in 0.2s 0.4s both; }
 @keyframes fade-in { from { opacity: 0; } }
 .error-note { font-size: 12px; color: var(--muted); max-width: 30ch; }
 .floating-emoji { will-change: transform, opacity; }
-/* reactions float from JS (Web Animations), so they still show with reduced motion and after the live ends */
+
 .reaction-layer { z-index: 6; }
-.floating-emoji { animation: none !important; bottom: 8px; margin-left: -14px; font-size: 28px; }
+.floating-emoji { bottom: 8px; margin-left: -14px; font-size: 28px; }
 .react-btn { touch-action: manipulation; }
 .hero-sub { max-width: 34ch; margin: 2px auto 14px; padding: 0 8px; text-align: center; text-wrap: balance; font-size: clamp(14px, 2.4vh, 19px); font-weight: 700; line-height: 1.4; color: #ffe29a; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
 
-/* ---------- giveaway polish: borderless feed, lit mode, hover glow ---------- */
 .phone-bezel { position: relative; isolation: isolate; padding: 12px; gap: 10px; border-radius: 30px; background: linear-gradient(180deg, #121a2e, #090d18 38%); box-shadow: 0 30px 90px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.08); }
 .phone-header { padding: 0 2px; font-weight: 700; letter-spacing: .01em; }
 .screen { border-radius: 18px; }
@@ -275,10 +269,9 @@ html, body {
 .comment-item { flex: none; background: rgba(6,8,13,.66); line-height: 1.35; font-weight: 500; }
 .floating-emoji { will-change: auto; opacity: 0; filter: none; }
 .live-ended { animation: fade-in .45s ease; }
-/* no glow inside the live card */
+
 .phone-bezel .mini-btn:hover, .phone-bezel .react-btn:hover, .phone-bezel .comment-input:focus { box-shadow: none; }
 
-/* small phones: keep the comment box usable and the card clear of the Sound button */
 @media (max-width: 380px) {
   .reaction-bar { gap: 4px; }
   .react-btn { flex: none; padding: 5px 4px; font-size: 13px; }
@@ -286,8 +279,18 @@ html, body {
   .reaction-bar .mini-btn { padding-inline: 8px; }
   .live-phone { padding-top: 56px; }
 }
-/* phones held sideways: room for the comments */
+
 @media (max-height: 500px) {
   .comment-stream { max-height: 62%; right: 16%; }
   .comment-item { font-size: 11px; padding: 3px 8px; }
 }
+
+.theme-toggle { right: auto; left: calc(14px + env(safe-area-inset-left, 0px)); }
+.light .sound-toggle:not(.muted), .light .phone-bezel, .light .mini-btn, .light .react-btn, .light .comment-input { background: rgba(255,255,255,.94); color: #14213d; border-color: rgba(20,33,61,.22); }
+.light .phone-bezel { box-shadow: 0 24px 70px rgba(20,40,80,.35); }
+.light .phone-header { color: #14213d; }
+.light .phone-header span:not(.live-dot) { color: #3b4a6b; }
+.light .live-phone { background: rgba(190,220,250,.72); }
+@media (max-width: 600px) { .theme-toggle { font-size: 11px; padding-inline: 9px; } }
+.light .comment-item { color: #f6f5f0; }
+@media (max-width: 600px) { .hero-title { margin-top: 42px; } }
