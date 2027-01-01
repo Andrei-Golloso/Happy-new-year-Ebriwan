@@ -261,3 +261,19 @@ html, body {
 .floating-emoji { animation: none !important; bottom: 8px; margin-left: -14px; font-size: 28px; }
 .react-btn { touch-action: manipulation; }
 .hero-sub { max-width: 34ch; margin: 2px auto 14px; padding: 0 8px; text-align: center; text-wrap: balance; font-size: clamp(14px, 2.4vh, 19px); font-weight: 700; line-height: 1.4; color: #ffe29a; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
+
+/* ---------- giveaway polish: borderless feed, lit mode, hover glow ---------- */
+.phone-bezel { position: relative; isolation: isolate; padding: 12px; gap: 10px; border-radius: 30px; background: linear-gradient(180deg, #121a2e, #090d18 38%); box-shadow: 0 30px 90px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.08); }
+.phone-header { padding: 0 2px; font-weight: 700; letter-spacing: .01em; }
+.screen { border-radius: 18px; }
+.live-dot { letter-spacing: .08em; font-size: 10px; padding: 3px 8px; border-radius: 6px; transition: background-color .3s ease; }
+.mini-btn, .react-btn, .cta, .sound-toggle { transition: transform .15s ease, border-color .2s ease, box-shadow .2s ease, background-color .2s ease; }
+.mini-btn:hover, .react-btn:hover, .sound-toggle:hover, .comment-input:focus { box-shadow: 0 0 14px rgba(34,211,238,.55); }
+.cta:hover { box-shadow: 0 0 34px rgba(255,90,70,.8); }
+.react-btn:active, .mini-btn:active { transform: scale(.9); }
+.comment-stream { right: 24%; max-height: 30%; gap: 4px; }
+.comment-item { flex: none; background: rgba(6,8,13,.66); line-height: 1.35; font-weight: 500; }
+.floating-emoji { will-change: auto; opacity: 0; filter: none; }
+.live-ended { animation: fade-in .45s ease; }
+/* no glow inside the live card */
+.phone-bezel .mini-btn:hover, .phone-bezel .react-btn:hover, .phone-bezel .comment-input:focus { box-shadow: none; }
