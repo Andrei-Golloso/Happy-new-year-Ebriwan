@@ -4,7 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Happy New Year Ebriwan</title>
-  <meta name="claude:search" content="A New Year comedy web skit: tap the night sky to launch kwitis fireworks, press Sindihan mo na!, watch a stickman light an aerial fireworks cake and sprint, then zoom into a mock Facebook Live phone feed." />
+  <meta name="description" content="Tap the sky for fireworks, press Sindihan mo na!, and watch the Bug Buster 2027 paputok go off." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://andrei-golloso.github.io/Happy-new-year-Ebriwan/" />
+  <meta property="og:title" content="Happy New Year Ebriwan 🎆" />
+  <meta property="og:description" content="Sindihan mo na! An interactive New Year 2027 paputok scene." />
+  <meta property="og:image" content="https://andrei-golloso.github.io/Happy-new-year-Ebriwan/assets/preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -15,11 +23,14 @@
     <canvas id="stage"></canvas>
 
     <button id="soundToggleBtn" class="sound-toggle" type="button" aria-pressed="false" title="Toggle Sound (M)">Sound: ON</button>
-    <button id="themeBtn" class="sound-toggle theme-toggle" type="button" aria-pressed="false" title="Light or dark mode (T)">☀️ Light</button>
+    <button id="themeBtn" class="sound-toggle theme-toggle" type="button" aria-pressed="false" title="Light or dark mode (T)">Light</button>
 
     <section id="heroOverlay" class="hero-overlay">
       <div class="hero-top">
-        <h1 class="hero-title">Happy New Year Ebriwan</h1>
+        <div class="title-wrap">
+          <h1 class="hero-title">Happy New Year Ebriwan</h1>
+          <p class="splash">Tap or click for fireworks!</p>
+        </div>
         <p class="hero-sub">Maligayang pagdating, 2027! Sabay-sabay nating salubungin ang Bagong Taon!</p>
         <button id="putukanBtn" class="cta" type="button">Sindihan mo na!</button>
       </div>
@@ -35,7 +46,7 @@
       <div class="phone-bezel">
         <div class="phone-header">
           <span class="live-dot" id="liveBadge">LIVE</span>
-          <span class="viewer-count" id="viewerCount">👁 1.4K</span>
+          <span class="viewer-count" id="viewerCount">1.4K</span>
           <span class="live-timer" id="liveTimer">0:00</span>
           <button id="playPauseBtn" class="mini-btn" type="button" title="Space or Click Video">Pause</button>
           <button id="unmuteBtn" class="mini-btn" type="button">Mute</button>
@@ -48,7 +59,12 @@
           <div id="liveEndedOverlay" class="live-ended hidden">
             <p class="ended-tag" id="endedTag">LIVE ENDED</p>
             <p id="errorNote" class="error-note hidden">Check that assets/video_1.mp4 is the real video, not a Git LFS pointer.</p>
-            <button id="endedReplayBtn" class="cta small-cta" type="button">Watch Again</button>
+            <div class="ended-actions">
+              <button id="endedReplayBtn" class="cta small-cta replay-cta" type="button">Watch Again</button>
+              <button id="shareBtn" class="cta small-cta share-cta" type="button">Share</button>
+              <p id="shareStatus" class="share-status" role="status"></p>
+            </div>
+            <p class="video-credit">© Video belongs to its rightful owner. No copyright infringement intended.</p>
           </div>
           <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
           <div class="comment-stream" id="commentStream"></div>

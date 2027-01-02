@@ -13,7 +13,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, p) => a + (b - a) * p;
 const PAL = ["#ff5e48", "#50dcf0", "#bef264", "#ff78b4", "#ffcd5a", "#a855f7", "#34d399", "#fb923c", "#fffae6"];
 const GOLD = 4, WHITE = 8;
-const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade", "peony", "spiral", "year", "changing", "crackle"];
+const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade", "peony", "spiral", "year", "changing", "crackle", "saturn", "kamuro"];
 const color = () => (Math.random() * WHITE) | 0;
 
 let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, blocked = false, buffering = false, muted = false;
@@ -187,6 +187,34 @@ function paintScene(g) {
       path(g, [[x - 6, y - 3], [x, y], [x + 6, y - 3]]); g.stroke();
     }
   }
+  g.save();
+  g.lineCap = "round";
+  const bx2 = W * 0.71, by2 = gy - H * 0.255;
+  g.fillStyle = day("#20254a", "#6d7891"); g.fillRect(bx2 + 14 * s, by2, 4 * s, 46 * s); g.fillRect(bx2 + 92 * s, by2, 4 * s, 46 * s);
+  g.fillStyle = day("#3b1d5e", "#c2410c"); g.fillRect(bx2, by2 - 34 * s, 110 * s, 36 * s);
+  g.strokeStyle = day("#f472b6", "#fff3c4"); g.lineWidth = 2 * s; g.strokeRect(bx2 + 3 * s, by2 - 31 * s, 104 * s, 30 * s);
+  g.fillStyle = day("#fde047", "#fff8e1"); g.font = `900 ${17 * s}px sans-serif`; g.textAlign = "center"; g.fillText("HELLO 2027", bx2 + 55 * s, by2 - 10 * s);
+  for (const u of [0.22, 0.87]) {
+    const x = W * u, y = gy - 112 * s;
+    if (!light) {
+      const pool = g.createRadialGradient(x + 18 * s, y, 0, x + 18 * s, y, 90 * s);
+      pool.addColorStop(0, "rgba(255,214,140,.34)"); pool.addColorStop(1, "rgba(255,214,140,0)");
+      g.fillStyle = pool; g.fillRect(x - 72 * s, y - 90 * s, 180 * s, 180 * s);
+    }
+    g.strokeStyle = day("#262c52", "#4b5563"); g.lineWidth = 4 * s;
+    g.beginPath(); g.moveTo(x, gy); g.lineTo(x, y); g.quadraticCurveTo(x + 2 * s, y - 12 * s, x + 18 * s, y - 6 * s); g.stroke();
+    g.fillStyle = day("#ffe8a8", "#cbd5e1"); g.beginPath(); g.arc(x + 19 * s, y - 2 * s, 5 * s, 0, TAU); g.fill();
+  }
+  const lx = W * 0.5, ly = gy - 98 * s;
+  g.strokeStyle = day("rgba(210,215,240,.35)", "#55607a"); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(lx, ly); g.quadraticCurveTo(lx + 60 * s, ly + 14 * s, lx + 120 * s, ly); g.stroke();
+  ["#ef4444", "#38bdf8", "#f8fafc", "#facc15", "#a78bfa"].forEach((color, i) => {
+    const x = lx + (12 + i * 21) * s, y = ly + Math.sin(((i + 0.7) / 5.4) * Math.PI) * 7 * s;
+    g.fillStyle = color; g.globalAlpha = light ? 1 : 0.6;
+    path(g, [[x, y], [x + 4 * s, y + 2 * s], [x + 13 * s, y], [x + 16 * s, y + 7 * s], [x + 12 * s, y + 9 * s], [x + 12 * s, y + 18 * s], [x + 3 * s, y + 18 * s], [x + 3 * s, y + 8 * s], [x - 1 * s, y + 6 * s]], true);
+    g.fill();
+  });
+  g.restore();
   const poles = [W * 0.07, W * 0.94];
   g.strokeStyle = "#02030a"; g.lineWidth = 7 * s;
   for (const x of poles) {
@@ -275,13 +303,13 @@ const CLOUD = sprite(256, 96, (g) => {
     g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
 });
-let hd = false, light = false;
+let light = false;
 try { light = localStorage.getItem("ebriwan-theme") === "light"; } catch {}
 function resize() {
   const prevW = W, prevH = H;
   W = stage.clientWidth || innerWidth || 1;
   H = stage.clientHeight || innerHeight || 1;
-  dpr = Math.min(devicePixelRatio || 1, 2, hd ? Math.sqrt((1920 * 1080) / (W * H)) : Math.max(1, Math.sqrt(1e6 / (W * H))));
+  dpr = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(1e6 / (W * H))));
   stage.width = Math.round(W * dpr);
   stage.height = Math.round(H * dpr);
   L = { s: clamp(Math.min(H / 600, W / 400), 0.7, 1.45), gy: H * 0.84, fx: W * 0.45, cx: W * 0.8 };
@@ -610,6 +638,11 @@ function detonate({ x, y, style, c, c2, loud }) {
     crackle: () => burst(48, (i, a) => { const v = rand(120, 300); at(Math.cos(a) * v, Math.sin(a) * v, GOLD, rand(0.9, 1.5), 90, 1.8, i % 2 === 0); }),
     spiral: () => burst(90, (i) => polar((i / 90) * TAU * 3, 70 + i * 3.2, i % 2 ? c : c2, 1 + i / 150, 60)),
     year: () => YEAR.forEach(([px, py]) => spark(x, y, px * 26, py * 26, GOLD, rand(1.7, 2), 14, 5)),
+    saturn: () => {
+      burst(40, (i, a) => polar(a, rand(60, 120), c2, rand(0.9, 1.3)));
+      burst(56, (i, a) => at(Math.cos(a) * 340, Math.sin(a) * 90 + Math.cos(a) * 110, c, rand(1.2, 1.6), 40));
+    },
+    kamuro: () => burst(80, (i) => polar(rand(0, TAU), rand(90, 260), i % 3 ? GOLD : WHITE, rand(2.2, 2.9), 120, 2.1)),
     brocade: () => burst(90, (i) => polar(rand(0, TAU), rand(60, 355), i % 5 ? GOLD : c2, rand(1.5, 2.2), 140, 1.55))
   })[style]();
   rim = style === "willow" || style === "brocade" ? GOLD : c;
@@ -936,6 +969,9 @@ function star(x, y, r, color) {
 function outfit(fit, trim, nx, ny, hx, hy, f) {
   const mx = (nx + hx) / 2, my = (ny + hy) / 2;
   if (fit === "hoodie") {
+    stroke("#04050b", 7, [[nx - 10, ny], [nx, ny + 6], [nx + 10, ny]]);
+    stroke("#22d3ee", 3.5, [[nx - 10, ny], [nx, ny + 6], [nx + 10, ny]]);
+    for (const d of [-10, 10]) oval(nx + d, ny + 1, 4, 5, "#22d3ee", 2);
     for (const d of [-4, 5]) { stroke(trim, 2, [[nx + d, ny + 3], [nx + d * 1.2, ny + 12]]); oval(nx + d * 1.2, ny + 13, 1.6, 1.6, trim); }
     chestText("2027", mx, my + 6, "#fde047", f);
     stroke("#04050b", 2, [[hx - 11, hy - 3], [hx - 7, hy - 10], [hx + 8, hy - 10], [hx + 12, hy - 3]]);
@@ -952,8 +988,13 @@ function outfit(fit, trim, nx, ny, hx, hy, f) {
     stroke(trim, 2.5, [[nx - 7, ny + 2], [nx, ny + 7], [nx + 7, ny + 2]]);
     for (const d of [13, 25]) stroke("rgba(255,255,255,.75)", 2.5, [[nx - 11, ny + d], [nx + 11, ny + d]]);
     star(mx, my + 2, 6.5, "#fde047");
+    for (const d of [-1, 1]) oval(hx + d * 5, hy - 5, 5, 3, "#22d3ee", 1.5);
+    oval(hx, hy - 5, 2.5, 2.5, "#f8fafc", 1.5);
     oval(nx, ny + 9, 2, 2, "#fde047", 1);
   } else if (fit === "bomber") {
+    stroke("#04050b", 9, [[nx - 9, ny + 1], [nx, ny + 5], [nx + 9, ny + 1]]);
+    stroke("#dc2626", 5, [[nx - 9, ny + 1], [nx, ny + 5], [nx + 9, ny + 1]]);
+    stroke("#dc2626", 5, [[nx + 5, ny + 5], [nx + 9, ny + 19]]);
     stroke(trim, 3, [[nx, ny + 3], [hx, hy - 4]]);
     stroke(trim, 5, [[hx - 12, hy - 2], [hx + 12, hy - 2]]);
     stroke("#04050b", 1.5, [[hx - 12, hy - 2], [hx + 12, hy - 2]]);
@@ -965,7 +1006,10 @@ function outfit(fit, trim, nx, ny, hx, hy, f) {
     for (const d of [-9, 9]) stroke(trim, 3, [[nx + d, ny + 6], [hx + d * 0.8, hy - 1]]);
     stroke(trim, 3, [[nx - 7, ny + 2], [nx, ny + 10], [nx + 7, ny + 2]]);
     chestText("27", mx, my + 5, trim, f);
+    stroke("#ef4444", 2.5, [[nx - 7, ny + 1], [mx, my - 6], [nx + 7, ny + 1]]);
   } else if (fit === "jacket") {
+    stroke("#111827", 2, [[nx - 8, ny + 1], [mx + 1, my + 3], [nx + 9, ny + 1]]);
+    oval(mx + 1, my + 6, 4, 5, "#f8fafc", 1.5);
     ctx.fillStyle = "#f8fafc"; path(ctx, [[nx - 6, ny], [nx + 7, ny], [hx + 3, hy], [hx - 2, hy]], true); ctx.fill();
     stroke("#04050b", 2, [[nx - 7, ny], [hx - 3, hy]]); stroke("#04050b", 2, [[nx + 8, ny], [hx + 4, hy]]);
     for (const d of [-9, 10]) stroke(trim, 3, [[mx + d - 3, my + 6], [mx + d + 2, my + 6]]);
@@ -1233,7 +1277,7 @@ function finish(failed) {
 function clearFeed() {
   comments.textContent = reactions.textContent = input.value = "";
   viewers = 1420; feedIdx = 0; feedIn = 0;
-  $("viewerCount").textContent = "👁 1.4K";
+  $("viewerCount").textContent = "1.4K";
   $("liveTimer").textContent = "0:00";
 }
 function startFeed() {
@@ -1370,13 +1414,11 @@ document.querySelectorAll(".react-btn").forEach((b) => b.addEventListener("click
 }));
 addEventListener("click", (e) => { if (e.detail > 0) e.target.closest("button")?.blur(); });
 addEventListener("keydown", (e) => {
-  if (e.target === input || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   unlockAudio();
   const k = e.key.toLowerCase();
   if (k === "m") toggleMute();
-  else if (k === "f") toggleFps();
   else if (k === "t") toggleTheme();
-  else if (k === "h") { hd = !hd; resize(); }
   else if (k === "r") reset();
   else if (k === "k" || (e.code === "Space" && !e.target.closest("button"))) {
     e.preventDefault();
@@ -1481,7 +1523,7 @@ function update(dt) {
       comment(...SEED[feedIdx % SEED.length]);
       react(["🔥", "😂", "❤️", "🤯"][feedIdx++ % 4]);
       viewers += rand(20, 90) | 0;
-      $("viewerCount").textContent = `👁 ${(viewers / 1000).toFixed(1)}K`;
+      $("viewerCount").textContent = `${(viewers / 1000).toFixed(1)}K`;
     }
   }
   rimLevel *= Math.exp(-2.5 * dt);
@@ -1556,39 +1598,13 @@ function frame(now) {
   last = now;
   update(dt);
   draw();
-  fpsCount++;
-  if (now - fpsFrom >= 500) {
-    fps = Math.round((fpsCount * 1000) / (now - fpsFrom)); fpsCount = 0; fpsFrom = now;
-    if (showFps && now - fpsShown > 1500) lowFps = Math.min(lowFps, fps);
-  }
-  if (showFps) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#000"; ctx.fillRect(8, 8, 270, 64);
-    ctx.fillStyle = "#bef264"; ctx.font = "700 14px monospace"; ctx.textAlign = "left";
-    ctx.fillText(`Speed now: ${fps} FPS`, 16, 27);
-    ctx.fillText(`Lowest:    ${lowFps === 999 ? "..." : lowFps + " FPS"}`, 16, 45);
-    ctx.fillText(`Graphics card: ${gpu}`, 16, 63);
-  }
 }
-let lowFps = 999, fpsShown = 0, gpu = "?";
-function checkGpu() {
-  const gl = document.createElement("canvas").getContext("webgl");
-  if (!gl) return "OFF";
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  return /swiftshader|llvmpipe|software|basic render/i.test(name) ? "OFF" : "ON";
-}
-function toggleFps() {
-  showFps = !showFps;
-  if (showFps) { lowFps = 999; fpsShown = performance.now(); gpu = checkGpu(); }
-}
-let showFps = false, fps = 0, fpsCount = 0, fpsFrom = performance.now();
 requestAnimationFrame(frame);
 
 const themeBtn = $("themeBtn");
 function applyTheme() {
   document.body.classList.toggle("light", light);
-  themeBtn.textContent = light ? "🌙 Dark" : "☀️ Light";
+  themeBtn.textContent = light ? "Dark" : "Light";
   themeBtn.setAttribute("aria-pressed", String(light));
 }
 function toggleTheme() {
@@ -1599,3 +1615,30 @@ function toggleTheme() {
 }
 themeBtn.addEventListener("click", toggleTheme);
 applyTheme();
+
+const SITE = "https://andrei-golloso.github.io/Happy-new-year-Ebriwan/";
+
+let statusTimer = 0;
+async function shareLink(url, text, status) {
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => (status.textContent = ""), 3500);
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Happy New Year 2027", text, url });
+      return;
+    }
+  } catch (err) {
+    if (err.name === "AbortError") return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    status.textContent = "Link copied! Paste it in your chat.";
+  } catch {
+    status.textContent = url;
+  }
+}
+
+$("shareBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  shareLink(SITE, "Sindihan mo na! Happy New Year 2027", $("shareStatus"));
+});
