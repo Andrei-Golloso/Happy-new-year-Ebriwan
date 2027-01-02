@@ -4,7 +4,9 @@ An interactive New Year 2027 scene built with plain HTML, CSS and JavaScript (ca
 
 **Live:** https://andrei-golloso.github.io/Happy-new-year-Ebriwan/
 
-![Preview](assets/preview.jpg)
+| Dark mode | Light mode |
+| --- | --- |
+| ![Dark mode](assets/preview.jpg) | ![Light mode](assets/preview-light.jpg) |
 
 ## Features
 - Tap the sky to launch fireworks

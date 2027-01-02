@@ -13,7 +13,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, p) => a + (b - a) * p;
 const PAL = ["#ff5e48", "#50dcf0", "#bef264", "#ff78b4", "#ffcd5a", "#a855f7", "#34d399", "#fb923c", "#fffae6"];
 const GOLD = 4, WHITE = 8;
-const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade", "peony", "spiral", "year", "changing", "crackle", "saturn", "kamuro"];
+const STYLES = ["chrysanthemum", "willow", "ring", "double-ring", "heart", "star", "crossette", "palm", "brocade", "peony", "spiral", "year", "changing", "crackle", "saturn", "kamuro", "rosette", "fountain"];
 const color = () => (Math.random() * WHITE) | 0;
 
 let phase = "idle", t = 0, clock = 0, ended = false, userPaused = false, blocked = false, buffering = false, muted = false;
@@ -215,6 +215,35 @@ function paintScene(g) {
     g.fill();
   });
   g.restore();
+  if (light) {
+    for (const [u, v, fill] of [[0.2, 0.3, "#ef4444"], [0.86, 0.24, "#facc15"], [0.6, 0.14, "#22c55e"]]) {
+      const x = W * u, y = H * v, k = 16 * s;
+      g.strokeStyle = "rgba(30,45,75,.5)"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, y + k); g.quadraticCurveTo(x - 20 * s, y + 70 * s, x - 50 * s, y + 130 * s); g.stroke();
+      g.fillStyle = fill; path(g, [[x, y - k], [x + k * 0.75, y], [x, y + k], [x - k * 0.75, y]], true); g.fill();
+      g.strokeStyle = "#1f2a44"; g.lineWidth = 1.5; g.stroke();
+      path(g, [[x, y - k], [x, y + k]]); g.stroke(); path(g, [[x - k * 0.75, y], [x + k * 0.75, y]]); g.stroke();
+    }
+  } else {
+    g.save();
+    g.globalCompositeOperation = "lighter";
+    for (const [u, tilt, rgb] of [[0.18, 0.22, "150,190,255"], [0.76, -0.26, "255,170,220"]]) {
+      const x = W * u, beam = g.createLinearGradient(0, gy - H * 0.2, 0, 0);
+      beam.addColorStop(0, `rgba(${rgb},.16)`); beam.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = beam;
+      path(g, [[x - 5 * s, gy - H * 0.18], [x + W * tilt - 55 * s, 0], [x + W * tilt + 55 * s, 0], [x + 5 * s, gy - H * 0.18]], true); g.fill();
+    }
+    g.restore();
+  }
+  for (const [u, up] of [[0.04, 0.212], [0.18, 0.2], [0.555, 0.205]]) {
+    const x = W * u, y = gy - H * up;
+    g.fillStyle = day("#0d0f22", "#3b3f55");
+    for (const d of [0, 15]) {
+      g.beginPath(); g.arc(x + d * s, y - 16 * s, 4.5 * s, 0, TAU); g.fill();
+      g.fillRect(x + (d - 4) * s, y - 12 * s, 8 * s, 13 * s);
+    }
+    g.strokeStyle = g.fillStyle; g.lineWidth = 2.5 * s; path(g, [[x + 17 * s, y - 9 * s], [x + 24 * s, y - 20 * s]]); g.stroke();
+  }
   const poles = [W * 0.07, W * 0.94];
   g.strokeStyle = "#02030a"; g.lineWidth = 7 * s;
   for (const x of poles) {
@@ -643,6 +672,8 @@ function detonate({ x, y, style, c, c2, loud }) {
       burst(56, (i, a) => at(Math.cos(a) * 340, Math.sin(a) * 90 + Math.cos(a) * 110, c, rand(1.2, 1.6), 40));
     },
     kamuro: () => burst(80, (i) => polar(rand(0, TAU), rand(90, 260), i % 3 ? GOLD : WHITE, rand(2.2, 2.9), 120, 2.1)),
+    rosette: () => burst(96, (i, a) => { const r = 150 + Math.abs(Math.sin(a * 3)) * 190; polar(a, r, i % 2 ? c : c2, rand(1.3, 1.7), 60); }),
+    fountain: () => burst(70, (i) => polar(-Math.PI / 2 + rand(-0.9, 0.9), rand(160, 380), i % 4 ? GOLD : c, rand(1.4, 2), 240, 1.4)),
     brocade: () => burst(90, (i) => polar(rand(0, TAU), rand(60, 355), i % 5 ? GOLD : c2, rand(1.5, 2.2), 140, 1.55))
   })[style]();
   rim = style === "willow" || style === "brocade" ? GOLD : c;
@@ -1097,6 +1128,8 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
   const hx = lean * 1.3, hy = -94 + crouch * 1.5, sleeve = fit === "jersey" ? "#fff" : shirt;
   for (const [knee, foot] of legs || [[[-9, -18], [-14, 0]], [[9, -18], [14, 0]]]) {
     limb([[hipX, hipY], knee, foot], skirt ? "#fff" : pants);
+    oval(foot[0] + 1, foot[1] - 6, 3.6, 2.6, trim || "#f8fafc");
+    if (fit === "bomber" || fit === "jersey") stroke("#cbd5e1", 2, [[knee[0] - 3, knee[1]], [knee[0] + 3, knee[1] + 1]]);
     stroke("rgba(255,255,255,.2)", 1.5, [[hipX + 1, hipY + 5], knee]);
     oval(foot[0] + 4, foot[1] - 1, 8.5, 4.8, shoe, 3);
     oval(foot[0] + 9, foot[1] - 1, 3, 3, "#f8fafc");
@@ -1120,6 +1153,10 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
     ctx.fillStyle = hairColor; ctx.fill(); ctx.strokeStyle = "#04050b"; ctx.lineWidth = 4; ctx.stroke();
   }
   const cuffColor = fit === "tee" || fit === "jersey" ? null : fit === "hoodie" ? "#5b33b8" : trim;
+  if (fit === "hoodie" || fit === "tee") {
+    oval(nx - 13, ny + 17, 9, 13, fit === "hoodie" ? "#f97316" : "#a78bfa", 3);
+    stroke("#04050b", 2, [[nx - 18, ny + 18], [nx - 8, ny + 18]]);
+  }
   limb([sh, ...armB], sleeve);
   if (cuffColor) wrist(armB, cuffColor);
   oval(armB[1][0], armB[1][1], 4.5, 4.5, "#dfe4f2", 2.5);
@@ -1133,6 +1170,10 @@ function person(x, y, s, { f = 1, sq = 1, lean = 0, crouch = 0, hop = 0, legs, a
   stroke("rgba(4,5,11,.22)", 6, [[nx - 8, ny + 6], [hipX - 8, hipY - 3]]);
   stroke("rgba(255,255,255,.28)", 3, [[nx + 9, ny + 7], [hipX + 9, hipY - 5]]);
   outfit(fit, trim, nx, ny, hipX, hipY, f);
+  if (fit === "jersey" || fit === "jacket") {
+    const [[ex, ey], [hx2, hy2]] = armF;
+    oval(ex + (hx2 - ex) * 0.7, ey + (hy2 - ey) * 0.7, 4, 4, "#111827", 1.5);
+  }
   if (!skirt) {
     stroke("#17121f", 4, [[hipX - 12, hipY + 1], [hipX + 12, hipY + 1]]);
     stroke("#fcd34d", 4, [[hipX - 1, hipY + 1], [hipX + 3, hipY + 1]]);
